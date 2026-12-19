@@ -62,7 +62,7 @@ public class RealtimeStreamingTests
 
         async IAsyncEnumerable<VadSegment> Detect(IAudioSource slice)
         {
-            var samples = await slice.GetSamplesAsync(0);
+            var samples = await slice.GetSamplesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
             Assert.InRange(samples.Length, 320, 400);
             Assert.Equal(samples.Length, source.FramesCount);
             if (++calls < 500)
@@ -90,14 +90,15 @@ public class RealtimeStreamingTests
     public async Task CancellingIdleTranscriptionDisposesDetector()
     {
         using var source = CreateSource();
+        var token = TestContext.Current.CancellationToken;
         using var cancellation = new CancellationTokenSource();
         var detector = Substitute.For<IVadDetector>();
         var transcriptor = CreateTranscriptor(detector, new EchoSharpRealtimeOptions());
-        await using var iterator = transcriptor.TranscribeAsync(source, cancellation.Token).GetAsyncEnumerator();
+        await using var iterator = transcriptor.TranscribeAsync(source, cancellation.Token).GetAsyncEnumerator(token);
         Assert.True(await iterator.MoveNextAsync());
         var next = iterator.MoveNextAsync().AsTask();
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next.WaitAsync(TimeSpan.FromSeconds(5), token));
         detector.Received(1).Dispose();
     }
 
@@ -128,7 +129,8 @@ public class RealtimeStreamingTests
 
     private static async Task<List<IRealtimeRecognitionEvent>> CollectAsync(IRealtimeSpeechTranscriptor transcriptor, IAwaitableAudioSource source)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
         var events = new List<IRealtimeRecognitionEvent>();
         await foreach (var item in transcriptor.TranscribeAsync(source, timeout.Token))
         {

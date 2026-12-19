@@ -119,9 +119,8 @@ internal class WaveFileUtils
                         return HeaderParseResult.Corrupt("Data chunk found before format chunk.");
                     }
 
-                    // Found 'data' chunk
-                    // We can start processing samples after this point
-                    var dataOffset = (int)(headerChunks.Position - headerChunks.AbsolutePositionOfCurrentChunk);
+                    // Stream reads need the absolute offset, even when the header ends on a chunk boundary.
+                    var dataOffset = checked((int)(stream.CanSeek ? stream.Position : headerChunks.Position));
                     return HeaderParseResult.Success(header, dataOffset, chunkSize);
                 }
                 else

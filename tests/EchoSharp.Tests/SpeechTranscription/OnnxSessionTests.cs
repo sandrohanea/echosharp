@@ -19,8 +19,9 @@ public class OnnxSessionTests
     [InlineData(false)]
     public async Task Silero_ConfiguresEachSessionAndCanReuseDetectorAfterEarlyExit(bool fromMemory)
     {
+        var token = TestContext.Current.CancellationToken;
         var options = fromMemory
-            ? new SileroVadOptions(await File.ReadAllBytesAsync(SileroPath))
+            ? new SileroVadOptions(await File.ReadAllBytesAsync(SileroPath, token))
             : new SileroVadOptions(SileroPath);
         var sessions = new List<SessionOptions>();
         options.ConfigureSessionOptions = session =>
@@ -32,7 +33,7 @@ public class OnnxSessionTests
         };
         var factory = new SileroVadDetectorFactory(options);
         using var source = new WaveFileAudioSource("./files/testFile.wav", aggregationStrategy: DefaultChannelAggregationStrategies.Average);
-        await source.InitializeAsync();
+        await source.InitializeAsync(token);
 
         for (var i = 0; i < 2; i++)
         {
@@ -41,14 +42,14 @@ public class OnnxSessionTests
             Assert.True(sessions[i].IsClosed);
 
             VadSegment first;
-            await using (var iterator = detector.DetectSegmentsAsync(source, CancellationToken.None).GetAsyncEnumerator())
+            await using (var iterator = detector.DetectSegmentsAsync(source, token).GetAsyncEnumerator(token))
             {
                 Assert.True(await iterator.MoveNextAsync());
                 first = iterator.Current;
             }
 
             var segments = new List<VadSegment>();
-            await foreach (var segment in detector.DetectSegmentsAsync(source, CancellationToken.None))
+            await foreach (var segment in detector.DetectSegmentsAsync(source, token))
             {
                 segments.Add(segment);
             }
@@ -62,15 +63,16 @@ public class OnnxSessionTests
     [Fact]
     public async Task Silero_ObservesCancellationEvenWhenThereIsNoSpeech()
     {
+        var token = TestContext.Current.CancellationToken;
         using var detector = new SileroVadDetectorFactory(new SileroVadOptions(SileroPath))
             .CreateVadDetector(new VadDetectorOptions());
         using var source = new SilenceAudioSource(TimeSpan.FromSeconds(1), 16000);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await using var iterator = detector.DetectSegmentsAsync(source, cancellation.Token).GetAsyncEnumerator();
+        await using var iterator = detector.DetectSegmentsAsync(source, cancellation.Token).GetAsyncEnumerator(token);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => iterator.MoveNextAsync().AsTask());
 
-        await using var retry = detector.DetectSegmentsAsync(source, CancellationToken.None).GetAsyncEnumerator();
+        await using var retry = detector.DetectSegmentsAsync(source, token).GetAsyncEnumerator(token);
         Assert.False(await retry.MoveNextAsync());
     }
 

@@ -28,7 +28,7 @@ public class WhisperSileroVadProvisioningTests
                 source,
                 new(outputPath, model.MaxFileSize));
 
-            await session.RunAsync(CancellationToken.None);
+            await session.RunAsync(TestContext.Current.CancellationToken);
 
             var copiedModelPath = Path.Combine(outputPath, UnarchiverCopy.ModelName);
             Assert.Equal(sourceBytes.Length, new FileInfo(copiedModelPath).Length);

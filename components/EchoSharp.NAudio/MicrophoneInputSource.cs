@@ -1,5 +1,6 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
+using System.Runtime.Versioning;
 using NAudio.Wave;
 using EchoSharp.Audio;
 
@@ -18,6 +19,7 @@ public class MicrophoneInputSource : AwaitableWaveFileSource
     /// </summary>
     public Exception? RecordingException { get; private set; }
 
+    [SupportedOSPlatform("windows")]
     public MicrophoneInputSource(int deviceNumber = 0,
                                  int sampleRate = 16000,
                                  int bitsPerSample = 16,
@@ -27,7 +29,7 @@ public class MicrophoneInputSource : AwaitableWaveFileSource
                                  int initialSizeFloats = DefaultInitialSize,
                                  int initialSizeBytes = DefaultInitialSize,
                                  IChannelAggregationStrategy? aggregationStrategy = null)
-        : this(new WaveInEvent
+        : this(new WaveIn
         {
             DeviceNumber = deviceNumber,
             WaveFormat = new WaveFormat(sampleRate, bitsPerSample, channels)

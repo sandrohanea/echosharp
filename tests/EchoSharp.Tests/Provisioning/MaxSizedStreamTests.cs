@@ -15,7 +15,7 @@ public class MaxSizedStreamTests
         using var maxSizedStream = new MaxSizedStream(source, sourceBytes.Length);
         using var destination = new MemoryStream();
 
-        await maxSizedStream.CopyToAsync(destination);
+        await maxSizedStream.CopyToAsync(destination, TestContext.Current.CancellationToken);
 
         Assert.Equal(sourceBytes.Length, destination.Length);
     }
@@ -29,7 +29,7 @@ public class MaxSizedStreamTests
         using var maxSizedStream = new MaxSizedStream(source, maxSize);
         using var destination = new MemoryStream();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => maxSizedStream.CopyToAsync(destination));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => maxSizedStream.CopyToAsync(destination, TestContext.Current.CancellationToken));
         Assert.Equal(maxSize, destination.Length);
     }
 
@@ -41,6 +41,6 @@ public class MaxSizedStreamTests
         using var maxSizedStream = new MaxSizedStream(source, sourceBytes.Length, readAttemptTolerance: 0);
         using var destination = new MemoryStream();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => maxSizedStream.CopyToAsync(destination));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => maxSizedStream.CopyToAsync(destination, TestContext.Current.CancellationToken));
     }
 }

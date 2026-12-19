@@ -47,7 +47,8 @@ public class MemoryProvisioningTests
 
         using var client = new HttpClient(new ModelHandler(payload));
         await new ModelDownloader(client).DownloadModelAsync(
-            model, new UnarchiverOptions(memory, model.MaxFileSize), Sha512Hasher.Instance);
+            model, new UnarchiverOptions(memory, model.MaxFileSize), Sha512Hasher.Instance,
+            cancellationToken: TestContext.Current.CancellationToken);
     }
 
     private sealed class ModelHandler(byte[] payload) : HttpMessageHandler

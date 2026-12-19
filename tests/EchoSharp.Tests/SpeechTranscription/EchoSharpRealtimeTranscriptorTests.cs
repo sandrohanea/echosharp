@@ -1,7 +1,6 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
 using System.Globalization;
-using System.Runtime.InteropServices;
 using EchoSharp.Audio;
 using EchoSharp.SpeechTranscription;
 using Xunit;
@@ -26,11 +25,7 @@ public class EchoSharpRealtimeTranscriptorTests
     [InlineData("whisper-silero", "sherpa")]
     public async Task RealTime_Integration_Test(string vadDetector, string transcriptor)
     {
-        // webrtc component is not available on non-windows devices
-        if (vadDetector == "webrtc" && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            return;
-        }
+        Assert.SkipWhen(vadDetector == "webrtc" && !OperatingSystem.IsWindows(), "WebRTC requires Windows.");
 
         IVadDetectorFactory vadDetectorFactory = vadDetector == "webrtc"
             ? new WebRtcVadSharpDetectorFactory(new WebRtcVadSharpOptions())
@@ -83,7 +78,8 @@ public class EchoSharpRealtimeTranscriptorTests
             IncludeSpeechRecogizingEvents = true,
         });
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(3));
         var audio = await File.ReadAllBytesAsync("./files/testFile.wav", timeout.Token);
         using var source = new StreamingWaveSource(audio);
         source.FeedNextChunk();

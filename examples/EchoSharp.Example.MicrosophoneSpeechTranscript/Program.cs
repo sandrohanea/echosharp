@@ -33,6 +33,12 @@ using WebRtcVadSharp;
 //
 // Note: EchoSharp.Whisper.net, EchoSharp.Onnx.SileroVad and EchoSharp.WebRtc.WebRtcVadSharp can be run locally without any cloud dependencies.
 
+if (!OperatingSystem.IsWindows())
+{
+    Console.Error.WriteLine("This example uses Windows WinMM microphone capture.");
+    return;
+}
+
 var vadDetectorFactory = GetVadDetector("silero"); // OR "webrtc"
 using var speechTranscriptorFactory = GetSpeechTranscriptor("whisper.net"); // OR "azure fast api" OR "openai whisper"
 

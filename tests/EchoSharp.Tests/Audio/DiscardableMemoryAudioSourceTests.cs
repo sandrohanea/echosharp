@@ -36,7 +36,7 @@ public class DiscardableMemoryAudioSourceTests
 
         // Assert
         Assert.Equal(3, discardableSource.FramesCount);
-        var samples = await discardableSource.GetSamplesAsync(3);
+        var samples = await discardableSource.GetSamplesAsync(3, cancellationToken: TestContext.Current.CancellationToken);
         ArrayAssert.EqualApprox(TestData.GetTestSampleData(6, 0.07f), samples.Span.ToArray());
     }
 
@@ -129,7 +129,7 @@ public class DiscardableMemoryAudioSourceTests
         discardableSource.AddFrame(TestData.GetTestSampleData(2, 0.11f));
         discardableSource.DiscardFrames(3);
         // Act
-        Action act = () => discardableSource.GetSamplesAsync(2);
+        Action act = () => discardableSource.GetSamplesAsync(2, cancellationToken: TestContext.Current.CancellationToken);
         // Assert
         Assert.Throws<ArgumentOutOfRangeException>(act);
     }

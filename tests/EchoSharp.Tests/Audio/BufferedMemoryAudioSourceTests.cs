@@ -101,7 +101,7 @@ public class BufferedMemoryAudioSourceTests
         AddData(source, addFloats);
 
         // Act
-        var samples = await source.GetSamplesAsync(0);
+        var samples = await source.GetSamplesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
         // Assert
 
         ArrayAssert.EqualApprox([1f, -1f, 0f, -0.5f, 0.75f, 0.75f], samples.ToArray());
@@ -129,7 +129,7 @@ public class BufferedMemoryAudioSourceTests
         AddData(source, addFloats);
 
         // Act
-        var samples = await source.GetFramesAsync(0);
+        var samples = await source.GetFramesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(12, samples.Length);
@@ -165,7 +165,7 @@ public class BufferedMemoryAudioSourceTests
         AddData(source, addFloats);
 
         // Act
-        var samples = await source.GetSamplesAsync(0, maxFrames: 2);
+        var samples = await source.GetSamplesAsync(0, maxFrames: 2, cancellationToken: TestContext.Current.CancellationToken);
         // Assert
 
         ArrayAssert.EqualApprox([1f, -1f, 0f, -0.5f], samples.ToArray());
@@ -193,7 +193,7 @@ public class BufferedMemoryAudioSourceTests
         AddData(source, addFloats);
 
         // Act
-        var samples = await source.GetSamplesAsync(1);
+        var samples = await source.GetSamplesAsync(1, cancellationToken: TestContext.Current.CancellationToken);
         // Assert
 
         ArrayAssert.EqualApprox([0f, -0.5f, 0.75f, 0.75f], samples.ToArray());
@@ -221,7 +221,7 @@ public class BufferedMemoryAudioSourceTests
         AddData(source, addFloats);
 
         // Act
-        var samples = await source.GetFramesAsync(1);
+        var samples = await source.GetFramesAsync(1, cancellationToken: TestContext.Current.CancellationToken);
         // Assert
 
         Assert.Equal(8, samples.Length);
@@ -258,7 +258,7 @@ public class BufferedMemoryAudioSourceTests
         AddData(source, addFloats);
 
         // Act
-        var samples = await source.GetFramesAsync(0, maxFrames: 2);
+        var samples = await source.GetFramesAsync(0, maxFrames: 2, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(8, samples.Length);
@@ -295,7 +295,7 @@ public class BufferedMemoryAudioSourceTests
         AddData(source, addFloats);
 
         // Act
-        var samples = await source.GetSamplesAsync(0);
+        var samples = await source.GetSamplesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1, source.ChannelCount); // Since aggregation is used
@@ -324,7 +324,7 @@ public class BufferedMemoryAudioSourceTests
         source.Initialize(header);
         AddData(source, addFloats);
         // Act
-        var samples = await source.GetSamplesAsync(0);
+        var samples = await source.GetSamplesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
         // Assert
         Assert.Equal(1, source.ChannelCount); // Since aggregation is used
         ArrayAssert.EqualApprox([0f, -0.5f, 1f], samples.ToArray()); // last element is 1 as we stay in (-1, 1) range
@@ -352,7 +352,7 @@ public class BufferedMemoryAudioSourceTests
         AddData(source, addFloats);
 
         // Act
-        var samples = await source.GetSamplesAsync(0);
+        var samples = await source.GetSamplesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1, source.ChannelCount); // Since aggregation is used
@@ -391,7 +391,7 @@ public class BufferedMemoryAudioSourceTests
         var source = new BufferedMemoryAudioSource(storeFloats, storeBytes);
 
         // Act
-        Func<Task> getSamplesAsync = async () => await source.GetSamplesAsync(0, 10);
+        Func<Task> getSamplesAsync = async () => await source.GetSamplesAsync(0, 10, cancellationToken: TestContext.Current.CancellationToken);
         Action addFrame = () => source.AddFrame(new float[] { 1000f, -1000f });
 
         // Assert
