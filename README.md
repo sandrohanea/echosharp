@@ -9,7 +9,7 @@ EchoSharp is an open-source library designed for near-real-time audio processing
 
 ## Get started with live transcription
 
-For .NET 8 or .NET 10, install matching versions of the EchoSharp components and a Whisper.net runtime for your platform. This example uses the CPU runtime and native ggml Silero voice detection.
+Install matching versions of the EchoSharp components and a Whisper.net runtime for your platform. This example uses the CPU runtime and native ggml Silero voice detection.
 
 ```sh
 dotnet add package EchoSharp.Whisper.net --version 0.2.0
