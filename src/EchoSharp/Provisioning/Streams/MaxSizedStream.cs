@@ -57,7 +57,6 @@ public class MaxSizedStream(Stream source, long maxSize, long readAttemptToleran
         return readBytes;
     }
 
-#if NET8_0_OR_GREATER
     public override async ValueTask<int> ReadAsync(
         Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
@@ -73,23 +72,6 @@ public class MaxSizedStream(Stream source, long maxSize, long readAttemptToleran
         AddReadBytes(readBytes);
         return readBytes;
     }
-#else
-    public override async Task<int> ReadAsync(
-        byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-    {
-        var requestedEndPos = currentReadPosition + count;
-
-        if (requestedEndPos > maxReadAttemptSize)
-        {
-            throw new InvalidOperationException(
-                $"Cannot read beyond offset {maxSize} plus read attempt tolerance {readAttemptTolerance} (requested to read until {requestedEndPos}).");
-        }
-
-        var readBytes = await source.ReadAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
-        AddReadBytes(readBytes);
-        return readBytes;
-    }
-#endif
 
     public override long Seek(long offset, SeekOrigin origin)
     {

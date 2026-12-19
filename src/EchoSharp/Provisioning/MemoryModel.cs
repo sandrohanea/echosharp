@@ -41,11 +41,7 @@ public sealed class MemoryModel : IDisposable
             memoryFile = new MemoryStream();
             memoryFiles[modelPath] = memoryFile;
         }
-#if NET8_0_OR_GREATER
         await source.CopyToAsync(memoryFile, cancellationToken);
-#else
-        await source.CopyToAsync(memoryFile);
-#endif
     }
 
 }

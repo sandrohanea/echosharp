@@ -56,7 +56,6 @@ public class SeekableStreamWrapper(Stream source, Stream cacheStream) : Stream
         return bytesRead;
     }
 
-#if NET8_0_OR_GREATER
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         if (position < cacheStream.Length)
@@ -82,7 +81,6 @@ public class SeekableStreamWrapper(Stream source, Stream cacheStream) : Stream
 
         return bytesRead;
     }
-#endif
 
     public override long Seek(long offset, SeekOrigin origin)
     {

@@ -3,7 +3,7 @@ EchoSharp is an open-source library designed for near-real-time audio processing
 
 ## Supported .NET versions
 
-EchoSharp 0.2.0 targets .NET 10 and .NET 11. Applications targeting .NET 8 must upgrade to .NET 10 or later before installing these packages.
+EchoSharp 0.2.0 targets .NET 10 and .NET 11.
 
 Use the .NET 11 SDK to build the solution. Running the full test suite requires both the .NET 10 and .NET 11 runtimes. The examples and model provisioning utility target .NET 10.
 

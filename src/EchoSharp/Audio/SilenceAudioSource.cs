@@ -98,14 +98,7 @@ public sealed class SilenceAudioSource : IAudioSource
         // 8-bit PCM silence is centered at 128, not 0
         if (BitsPerSample == 8)
         {
-#if NET8_0_OR_GREATER
             Array.Fill<byte>(silence, 128, 0, (int)totalBytes);
-#else
-            for (var i = 0; i < totalBytes; i++)
-            {
-                silence[i] = 128; // Center value for 8-bit audio
-            }
-#endif
         }
         else
         {

@@ -63,41 +63,20 @@ public class DiscardableMemoryAudioSource(bool storeSamples = true,
     /// <inheritdoc />
     public override Task<Memory<float>> GetSamplesAsync(long startFrame, int maxFrames = int.MaxValue, CancellationToken cancellationToken = default)
     {
-#if NET8_0_OR_GREATER
         ArgumentOutOfRangeException.ThrowIfLessThan(startFrame, framesDiscarded, nameof(startFrame));
-#else
-        if (startFrame < framesDiscarded)
-        {
-            throw new ArgumentOutOfRangeException(nameof(startFrame), $"The startFrame must be greater or equal than the number of discarded frames: {framesDiscarded}");
-        }
-#endif
         return base.GetSamplesAsync(startFrame - framesDiscarded, maxFrames, cancellationToken);
     }
 
     /// <inheritdoc />
     public override Task<Memory<byte>> GetFramesAsync(long startFrame, int maxFrames = int.MaxValue, CancellationToken cancellationToken = default)
     {
-#if NET8_0_OR_GREATER
         ArgumentOutOfRangeException.ThrowIfLessThan(startFrame, framesDiscarded, nameof(startFrame));
-#else
-        if (startFrame < framesDiscarded)
-        {
-            throw new ArgumentOutOfRangeException(nameof(startFrame), $"The startFrame must be greater or equal than the number of discarded frames: {framesDiscarded}");
-        }
-#endif
         return base.GetFramesAsync(startFrame - framesDiscarded, maxFrames, cancellationToken);
     }
 
     public override Task<int> CopyFramesAsync(Memory<byte> destination, long startFrame, int maxFrames = int.MaxValue, CancellationToken cancellationToken = default)
     {
-#if NET8_0_OR_GREATER
         ArgumentOutOfRangeException.ThrowIfLessThan(startFrame, framesDiscarded, nameof(startFrame));
-#else
-        if (startFrame < framesDiscarded)
-        {
-            throw new ArgumentOutOfRangeException(nameof(startFrame), $"The startFrame must be greater or equal than the number of discarded frames: {framesDiscarded}");
-        }
-#endif
         return base.CopyFramesAsync(destination, startFrame - framesDiscarded, maxFrames, cancellationToken);
     }
 }

@@ -39,22 +39,14 @@ internal sealed class AzureAIFastTranscriptor(HttpClient httpClient, SpeechTrans
         // Handle the error caused by unprocessable entity
         if ((int)responseMessage.StatusCode == 422 || (int)responseMessage.StatusCode == 400)
         {
-#if NET8_0_OR_GREATER
             using var errorStream = await responseMessage.Content.ReadAsStreamAsync(cancellationToken: cancellationToken);
-#else
-            using var errorStream = await responseMessage.Content.ReadAsStreamAsync();
-#endif
             var errorResponse = await JsonSerializer.DeserializeAsync<ErrorResponse>(errorStream, cancellationToken: cancellationToken);
 
             throw new TranscriptGenerationException(errorResponse ?? new ErrorResponse() { Code = "CannotDeserializeError", Message = "Cannot deserialize error from the response." });
         }
         responseMessage.EnsureSuccessStatusCode();
 
-#if NET8_0_OR_GREATER
         using var responseStream = await responseMessage.Content.ReadAsStreamAsync(cancellationToken: cancellationToken);
-#else
-        using var responseStream = await responseMessage.Content.ReadAsStreamAsync();
-#endif
 
         var response = await JsonSerializer.DeserializeAsync<TranscriptResponse>(responseStream, cancellationToken: cancellationToken);
 

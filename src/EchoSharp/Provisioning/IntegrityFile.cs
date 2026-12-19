@@ -1,8 +1,6 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
-#if NET8_0_OR_GREATER
 using System.Diagnostics.CodeAnalysis;
-#endif
 using System.Text;
 using EchoSharp.Provisioning.Hasher;
 
@@ -78,16 +76,10 @@ public class IntegrityFile
             await writer.WriteAsync(separator);
             await writer.WriteAsync(file.Value);
         }
-#if NET8_0_OR_GREATER
         await writer.FlushAsync(cancellationToken);
-#else
-        await writer.FlushAsync();
-#endif
     }
 
-#if NET8_0_OR_GREATER
     [return: NotNullIfNotNull(nameof(path))]
-#endif
     public static async Task<IntegrityFile?> TryReadFromFileAsync(string? path, CancellationToken cancellationToken)
     {
         if (path == null)
@@ -105,7 +97,6 @@ public class IntegrityFile
         var integrityFile = new IntegrityFile();
         using var fileStream = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var reader = new StreamReader(fileStream, Encoding.UTF8);
-#if NET9_0_OR_GREATER
         var text = await reader.ReadToEndAsync(cancellationToken);
         var spanText = text.AsSpan();
         foreach (var line in spanText.Split(fileSeparator))
@@ -124,32 +115,6 @@ public class IntegrityFile
             var parsedHash = currentLine[data.Current];
             integrityFile.AddFile(parsedFileName.ToString(), parsedHash.ToString());
         }
-#elif NET8_0_OR_GREATER
-        var text = await reader.ReadToEndAsync(cancellationToken);
-        foreach (var line in text.Split(fileSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var data = line.Split(separator);
-            var parsedFileName = data[0];
-            if (data.Length < 2)
-            {
-                return null;
-            }
-            var parsedHash = data[1];
-        }
-
-#else
-        var text = await reader.ReadToEndAsync();
-        foreach (var line in text.Split([fileSeparator], StringSplitOptions.RemoveEmptyEntries))
-        {
-            var data = line.Split(separator);
-            var parsedFileName = data[0];
-            if (data.Length < 2)
-            {
-                return null;
-            }
-            var parsedHash = data[1];
-        }
-#endif
         return integrityFile;
     }
 

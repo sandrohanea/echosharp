@@ -34,19 +34,11 @@ public class KeepOpenStream(Stream source) : Stream
         source.SetLength(value);
     }
 
-#if NET8_0_OR_GREATER
     public override ValueTask<int> ReadAsync(
         Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         return source.ReadAsync(buffer, cancellationToken);
     }
-#else
-    public override Task<int> ReadAsync(
-        byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-    {
-        return source.ReadAsync(buffer, offset, count, cancellationToken);
-    }
-#endif
 
     public override long Seek(long offset, SeekOrigin origin)
     {

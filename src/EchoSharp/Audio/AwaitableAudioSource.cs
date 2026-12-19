@@ -21,11 +21,7 @@ public class AwaitableAudioSource(bool storeSamples = true,
                                   IChannelAggregationStrategy? aggregationStrategy = null)
     : DiscardableMemoryAudioSource(storeSamples, storeBytes, initialSizeFloats, initialSizeBytes, aggregationStrategy), IAwaitableAudioSource
 {
-#if NET9_0_OR_GREATER
     protected readonly Lock syncRoot = new();
-#else
-    protected readonly object syncRoot = new();
-#endif
     private TaskCompletionSource? sourceChanged;
     private volatile bool isFlushed;
 
