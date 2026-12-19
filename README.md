@@ -7,11 +7,77 @@ EchoSharp is an open-source library designed for near-real-time audio processing
 - *Interchangeable Components*: Customize or extend the library by building your own components for speech-to-text or voice activity detection. EchoSharp exposes flexible interfaces, making integration straightforward.
 - *Easy Orchestration*: Manage and coordinate different AI models effectively for specific audio analysis tasks, like transcribing and detecting speech in various environments.
 
-## Get Started
+## Get started with live transcription
 
-Get started with EchoSharp and explore how adaptable, near-real-time audio processing can transform your projects.
+For .NET 8 or .NET 10, install matching versions of the EchoSharp components and a Whisper.net runtime for your platform. This example uses the CPU runtime and native ggml Silero voice detection.
 
-You can find the latest EchoSharp version on nuget at: [EchoSharp](https://www.nuget.org/packages/EchoSharp)
+```sh
+dotnet add package EchoSharp.Whisper.net --version 0.2.0
+dotnet add package EchoSharp.Whisper.net.SileroVad --version 0.2.0
+dotnet add package Whisper.net.Runtime --version 1.9.1
+```
+
+`WhisperSpeechTranscriptorProvisioner` is in the `EchoSharp.Whisper.net` package and namespace. The core `EchoSharp` package supplies the interfaces in `EchoSharp.Provisioning`. If you are upgrading from 0.1.0, update all EchoSharp references together. Use a separate directory for each model because both provisioners write a file named `model.bin`.
+
+Start one transcription loop per recording. A separate capture callback feeds the source while the loop runs. This console example reads raw 16 kHz mono PCM (signed 16-bit little-endian) from standard input.
+
+```csharp
+using EchoSharp.Audio;
+using EchoSharp.SpeechTranscription;
+using EchoSharp.Whisper.net;
+using EchoSharp.Whisper.net.SileroVad;
+
+using var speech = await new WhisperSpeechTranscriptorProvisioner(
+    new WhisperSpeechTranscriptorConfig { ModelPath = "models/whisper" }).ProvisionAsync();
+var vad = await new WhisperSileroVadProvisioner(
+    new WhisperSileroVadConfig { ModelPath = "models/silero" }).ProvisionAsync();
+
+var factory = new EchoSharpRealtimeTranscriptorFactory(speech, vad,
+    echoSharpOptions: new EchoSharpRealtimeOptions
+    {
+        ProcessingInterval = TimeSpan.FromMilliseconds(200),
+        MinTranscriptDuration = TimeSpan.FromMilliseconds(400),
+        ConcatenateSegmentsToPrompt = false
+    });
+var transcriptor = factory.Create(new RealtimeSpeechTranscriptorOptions
+{
+    Prompt = "Football commentary featuring Barella and Donnarumma.",
+    IncludeSpeechRecogizingEvents = true
+});
+
+using var source = new AwaitableWaveFileSource();
+source.Initialize(new AudioSourceHeader { SampleRate = 16000, Channels = 1, BitsPerSample = 16 });
+
+async Task ReadTranscriptAsync()
+{
+    await foreach (var item in transcriptor.TranscribeAsync(source))
+    {
+        if (item is RealtimeSegmentRecognized final)
+            Console.WriteLine(final.Segment.Text);
+        else if (item is RealtimeSegmentRecognizing partial)
+            Console.Error.WriteLine(partial.Segment.Text);
+    }
+}
+
+var reader = ReadTranscriptAsync();
+using var input = Console.OpenStandardInput();
+var buffer = new byte[3200];
+try
+{
+    int count;
+    while (!reader.IsCompleted && (count = await input.ReadAsync(buffer)) > 0)
+        source.WriteData(buffer.AsMemory(0, count));
+}
+finally
+{
+    source.Flush();
+}
+await reader;
+```
+
+For a microphone or loopback source, resample and mix the capture to mono before calling `WriteData`. The header describes the incoming bytes and does not convert them. For a PCM WAV stream, omit `Initialize` and include the WAV header in the first bytes. Call `Flush` once when capture stops and await the reader to drain the final audio.
+
+`MinTranscriptDuration` sets the minimum segment length. `ProcessingInterval` controls how long the transcriptor waits for more audio when caught up. Partial results can change, so keep only `RealtimeSegmentRecognized` events in a permanent transcript. With `ConcatenateSegmentsToPrompt = false`, Whisper receives the same initial prompt for each segment.
 
 ## First-Party components
 
@@ -104,7 +170,7 @@ It integrates with this [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) pro
 
 ## ONNX Runtime telemetry
 
-The ONNX components perform inference locally, but ONNX Runtime 1.31 official native builds enable 1DS telemetry by default on supported platforms, including Linux and macOS. EchoSharp does not disable or change the runtime's telemetry settings automatically.
+The ONNX components perform inference locally, but ONNX Runtime 1.32 official native builds enable 1DS telemetry by default on supported platforms, including Linux and macOS. EchoSharp does not disable or change the runtime's telemetry settings automatically.
 
 To disable 1DS telemetry, set `ORT_DISABLE_TELEMETRY=1` in the application launcher, container, or service configuration **before starting the process**. ONNX Runtime reads this variable during native initialization; it prevents the telemetry uploader, events, and persistent device identifier from being created.
 
@@ -119,4 +185,4 @@ dotnet MyApplication.dll
 
 Adding `<ORT_DISABLE_TELEMETRY>true</ORT_DISABLE_TELEMETRY>` to a `.csproj` does not set a runtime environment variable; the ONNX NuGet package does not consume that MSBuild property. On Linux/macOS, a managed `Environment.SetEnvironmentVariable` call alone also does not update the native environment read by ONNX Runtime. Use the launcher configuration above, especially when another library might initialize ONNX first.
 
-The telemetry API can suppress non-essential events after initialization, but may be too late to prevent an initialization event. The environment variable disables 1DS telemetry; the legacy Windows ETW provider has separate controls. Model provisioning still downloads models when needed, and Azure/OpenAI components still use their configured cloud services. See [ONNX Runtime privacy documentation](https://github.com/microsoft/onnxruntime/blob/v1.31.0/docs/Privacy.md).
+The telemetry API can suppress non-essential events after initialization, but may be too late to prevent an initialization event. The environment variable disables 1DS telemetry; the legacy Windows ETW provider has separate controls. Model provisioning still downloads models when needed, and Azure/OpenAI components still use their configured cloud services. See [ONNX Runtime privacy documentation](https://github.com/microsoft/onnxruntime/blob/v1.32.0/docs/Privacy.md).
