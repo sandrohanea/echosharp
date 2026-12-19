@@ -5,7 +5,7 @@ using EchoSharp.VoiceActivityDetection;
 namespace EchoSharp.SpeechTranscription;
 
 /// <summary>
-/// Default implementation for <see cref="IRealtimeSpeechTranscriptor"/> that uses a <seealso cref="ISpeechTranscriptor" and a <seealso cref="IVadDetector"/> to archive near-real-time processing .
+/// Creates realtime transcriptors that use a separate <see cref="IVadDetector"/> per transcription session.
 /// </summary>
 public class EchoSharpRealtimeTranscriptorFactory(
     ISpeechTranscriptorFactory speechTranscriptorFactory,
@@ -17,7 +17,11 @@ public class EchoSharpRealtimeTranscriptorFactory(
 {
     public IRealtimeSpeechTranscriptor Create(RealtimeSpeechTranscriptorOptions options)
     {
-        var vadDetector = vadDetectorFactory.CreateVadDetector(vadDetectorOptions ?? new VadDetectorOptions());
-        return new EchoSharpRealtimeTranscriptor(speechTranscriptorFactory, vadDetector, recognizingSpeechTranscriptorFactory, options, echoSharpOptions ?? new EchoSharpRealtimeOptions());
+        return new EchoSharpRealtimeTranscriptor(
+            speechTranscriptorFactory,
+            () => vadDetectorFactory.CreateVadDetector(vadDetectorOptions ?? new VadDetectorOptions()),
+            recognizingSpeechTranscriptorFactory,
+            options,
+            echoSharpOptions ?? new EchoSharpRealtimeOptions());
     }
 }

@@ -10,7 +10,7 @@ namespace EchoSharp.SpeechTranscription;
 
 internal class EchoSharpRealtimeTranscriptor(
     ISpeechTranscriptorFactory speechTranscriptorFactory,
-    IVadDetector vadDetector,
+    Func<IVadDetector> createVadDetector,
     ISpeechTranscriptorFactory? recognizingSpeechTranscriptorFactory,
     RealtimeSpeechTranscriptorOptions options,
     EchoSharpRealtimeOptions echoSharpRealtimeOptions)
@@ -24,22 +24,24 @@ internal class EchoSharpRealtimeTranscriptor(
         // Wait for the stream to be initialized
         await source.WaitForInitializationAsync(cancellationToken);
 
+        using var vadDetector = createVadDetector();
         var sessionId = Guid.NewGuid().ToString();
         yield return new RealtimeSessionStarted(sessionId);
 
         var processedDuration = TimeSpan.Zero;
         var lastDuration = TimeSpan.Zero;
+        var lastPartialDuration = TimeSpan.Zero;
+        var discardedFrames = 0L;
 
-        // We have enough samples to start processing
         while (!source.IsFlushed)
         {
-            // Get samples
+            cancellationToken.ThrowIfCancellationRequested();
             var currentDuration = source.Duration;
 
             // If we couldn't read any samples, we wait for new samples
             if (currentDuration == lastDuration)
             {
-                await source.WaitForNewSamplesAsync(lastDuration + echoSharpRealtimeOptions.ProcessingInterval, cancellationToken);
+                await source.WaitForNewSamplesAsync(lastDuration, cancellationToken);
                 continue;
             }
 
@@ -47,7 +49,7 @@ internal class EchoSharpRealtimeTranscriptor(
 
             var slicedSource = new SliceAudioSource(source, processedDuration, currentDuration - processedDuration);
 
-            VadSegment? lastNonFinalSegment = null;
+            var nextProcessedDuration = processedDuration;
             VadSegment? recognizingSegment = null;
             await foreach (var segment in vadDetector.DetectSegmentsAsync(slicedSource, cancellationToken))
             {
@@ -58,8 +60,7 @@ internal class EchoSharpRealtimeTranscriptor(
                     continue;
                 }
 
-                var segmentEnd = segment.StartTime + segment.Duration;
-                lastNonFinalSegment = segment;
+                nextProcessedDuration = processedDuration + segment.StartTime + segment.Duration;
 
                 var transcribingEvents = TranscribeSegments(
                     speechTranscriptorFactory,
@@ -85,9 +86,12 @@ internal class EchoSharpRealtimeTranscriptor(
                 }
             }
 
-            // We run the recognizing task if enabled (run the segment that was not fully recognized yet by vad)
-            if (options.IncludeSpeechRecogizingEvents && recognizingSegment != null)
+            // Throttle only partial inference, including when input arrives during transcription.
+            if (options.IncludeSpeechRecogizingEvents && recognizingSegment != null &&
+                recognizingSegment.Duration >= echoSharpRealtimeOptions.MinTranscriptDuration &&
+                currentDuration - lastPartialDuration >= echoSharpRealtimeOptions.ProcessingInterval)
             {
+                lastPartialDuration = currentDuration;
                 var transcribingEvents = TranscribeSegments(
                     recognizingSpeechTranscriptorFactory ?? speechTranscriptorFactory,
                     source,
@@ -104,35 +108,32 @@ internal class EchoSharpRealtimeTranscriptor(
                 }
             }
 
-            if (lastNonFinalSegment != null)
+            if (nextProcessedDuration == processedDuration && recognizingSegment == null &&
+                currentDuration - processedDuration > echoSharpRealtimeOptions.SilenceDiscardInterval)
             {
-                var skippingDuration = lastNonFinalSegment.StartTime + lastNonFinalSegment.Duration;
-                processedDuration += skippingDuration;
+                // Keep some context for the next utterance, even when a large batch arrives.
+                nextProcessedDuration = currentDuration - echoSharpRealtimeOptions.SilenceDiscardInterval / 2;
+            }
 
-                // We can discard samples if the audio source supports it
+            if (nextProcessedDuration > processedDuration)
+            {
+                processedDuration = nextProcessedDuration > currentDuration ? currentDuration : nextProcessedDuration;
                 if (source is IDiscardableAudioSource discardableSource)
                 {
-                    var lastSegmentEndFrameIndex = (int)(skippingDuration.TotalMilliseconds * source.SampleRate / 1000d) - 1;
-                    discardableSource.DiscardFrames(lastSegmentEndFrameIndex);
-                }
-            }
-            else if (recognizingSegment == null)
-            {
-                // We are in a situation where we don't have any segments so we might have a long silence which we might discard
-                if (lastDuration - processedDuration > echoSharpRealtimeOptions.SilenceDiscardInterval)
-                {
-                    // We can discard samples if the audio source supports it (we just discard half of the silence)
-                    var silenceDurationToDiscard = TimeSpan.FromTicks(echoSharpRealtimeOptions.SilenceDiscardInterval.Ticks / 2);
-                    processedDuration += silenceDurationToDiscard;
-
-                    if (source is IDiscardableAudioSource discardableSource)
+                    // Match SliceAudioSource's absolute frame offset. Rounding each segment
+                    // independently leaves an extra frame in the buffer on every pass.
+                    var frameOffset = (long)(processedDuration.TotalMilliseconds * source.SampleRate / 1000);
+                    var count = checked((int)(frameOffset - discardedFrames));
+                    if (count > 0)
                     {
-                        var halfSilenceIndex = (int)(silenceDurationToDiscard.TotalMilliseconds * source.SampleRate / 1000d) - 1;
-                        discardableSource.DiscardFrames(halfSilenceIndex);
+                        discardableSource.DiscardFrames(count);
+                        discardedFrames = frameOffset;
                     }
                 }
             }
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Stream is complete, we need to process the last segments fully
         var lastEvents = TranscribeSegments(
@@ -166,7 +167,7 @@ internal class EchoSharpRealtimeTranscriptor(
                                                                          CultureInfo? detectedLanguage,
                                                                          [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        if (duration < echoSharpRealtimeOptions.MinTranscriptDuration)
+        if (duration <= TimeSpan.Zero || duration < echoSharpRealtimeOptions.MinTranscriptDuration)
         {
             yield break;
         }

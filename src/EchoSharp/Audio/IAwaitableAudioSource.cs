@@ -8,24 +8,24 @@ namespace EchoSharp.Audio;
 public interface IAwaitableAudioSource : IAudioSource
 {
     /// <summary>
-    /// Waits for new samples to be available.
+    /// Waits for the source to be initialized.
     /// </summary>
-    /// <param name="sampleCount">The sample count to wait for.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The number of times the wait was performed.</returns>
+    /// <exception cref="EndOfStreamException">The source was flushed before initialization.</exception>
     Task WaitForInitializationAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Waits for the source to have at least the specified number of samples.
+    /// Waits for the source to exceed the given sample count or be flushed.
     /// </summary>
+    /// <param name="sampleCount">The previous sample count.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     Task WaitForNewSamplesAsync(long sampleCount, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Waits for the source to be at least the specified duration.
+    /// Waits for the source to exceed the given duration or be flushed.
     /// </summary>
+    /// <param name="minimumDuration">The previous audio duration.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns></returns>
     Task WaitForNewSamplesAsync(TimeSpan minimumDuration, CancellationToken cancellationToken);
 
     /// <summary>

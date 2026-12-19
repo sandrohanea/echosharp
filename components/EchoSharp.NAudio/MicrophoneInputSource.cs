@@ -10,7 +10,13 @@ namespace EchoSharp.NAudio;
 /// </summary>
 public class MicrophoneInputSource : AwaitableWaveFileSource
 {
-    private readonly WaveInEvent microphoneIn;
+    private readonly IWaveIn microphoneIn;
+
+    /// <summary>
+    /// Gets the error reported by the recording device, or null if recording stopped normally.
+    /// Check this property after the source has been flushed.
+    /// </summary>
+    public Exception? RecordingException { get; private set; }
 
     public MicrophoneInputSource(int deviceNumber = 0,
                                  int sampleRate = 16000,
@@ -21,19 +27,25 @@ public class MicrophoneInputSource : AwaitableWaveFileSource
                                  int initialSizeFloats = DefaultInitialSize,
                                  int initialSizeBytes = DefaultInitialSize,
                                  IChannelAggregationStrategy? aggregationStrategy = null)
-        : base(storeSamples, storeBytes, initialSizeFloats, initialSizeBytes, aggregationStrategy)
-    {
-        microphoneIn = new WaveInEvent
+        : this(new WaveInEvent
         {
             DeviceNumber = deviceNumber,
             WaveFormat = new WaveFormat(sampleRate, bitsPerSample, channels)
-        };
+        }, storeSamples, storeBytes, initialSizeFloats, initialSizeBytes, aggregationStrategy)
+    {
+    }
 
-        Initialize(new AudioSourceHeader()
+    internal MicrophoneInputSource(IWaveIn microphoneIn, bool storeSamples, bool storeBytes,
+                                   int initialSizeFloats, int initialSizeBytes, IChannelAggregationStrategy? aggregationStrategy)
+        : base(storeSamples, storeBytes, initialSizeFloats, initialSizeBytes, aggregationStrategy)
+    {
+        this.microphoneIn = microphoneIn;
+        var format = microphoneIn.WaveFormat;
+        Initialize(new AudioSourceHeader
         {
-            BitsPerSample = (ushort)bitsPerSample,
-            Channels = (ushort)channels,
-            SampleRate = (uint)sampleRate
+            BitsPerSample = (ushort)format.BitsPerSample,
+            Channels = (ushort)format.Channels,
+            SampleRate = (uint)format.SampleRate
         });
 
         microphoneIn.DataAvailable += WaveIn_DataAvailable;
@@ -63,10 +75,9 @@ public class MicrophoneInputSource : AwaitableWaveFileSource
 
     private void MicrophoneIn_RecordingStopped(object? sender, StoppedEventArgs e)
     {
-        if (e.Exception != null)
-        {
-            throw e.Exception;
-        }
+        // This callback can run on a recording thread. Allow readers to drain the
+        // remaining audio and inspect the original exception on their own thread.
+        RecordingException = e.Exception;
         Flush();
     }
 

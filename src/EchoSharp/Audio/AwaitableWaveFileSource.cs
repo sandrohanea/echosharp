@@ -37,6 +37,7 @@ public class AwaitableWaveFileSource(bool storeSamples = true,
         var dataOffset = 0;
         if (!IsInitialized)
         {
+            var previousLength = headerChunks?.Length ?? 0;
             if (headerChunks == null)
             {
                 headerChunks = new(data);
@@ -66,7 +67,8 @@ public class AwaitableWaveFileSource(bool storeSamples = true,
             }
 
             base.Initialize(headerParseResult.Header);
-            dataOffset = headerParseResult.DataOffset;
+            dataOffset = (int)(headerChunks.Position - previousLength);
+            headerChunks = null;
         }
 
         // Now process sample data
@@ -75,8 +77,6 @@ public class AwaitableWaveFileSource(bool storeSamples = true,
         {
             ProcessSamples(sampleData);
         }
-
-        NotifyNewSamples();
     }
 
     private void ProcessSamples(ReadOnlyMemory<byte> sampleData)
@@ -90,18 +90,13 @@ public class AwaitableWaveFileSource(bool storeSamples = true,
             sampleDataChunks = new(sampleData);
         }
 
-        // Calculate how many complete frames we can process
-        var framesToProcess = sampleDataChunks.Length / FrameSize;
-
-        if (framesToProcess == 0)
-        {
-            // Not enough data to process even a single frame, wait for more data
-            return;
-        }
+        // The input still contains every channel, even when storing a mono mix.
+        var inputFrameSize = Header.Channels * Header.BitsPerSample / 8;
+        var framesToProcess = sampleDataChunks.Length / inputFrameSize;
 
         for (var frameIndex = 0; frameIndex < framesToProcess; frameIndex++)
         {
-            var frame = sampleDataChunks.GetChunk(FrameSize);
+            var frame = sampleDataChunks.GetChunk(inputFrameSize);
             AddFrame(frame);
         }
 
