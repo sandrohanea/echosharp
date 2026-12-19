@@ -22,6 +22,7 @@ public class SileroVadProvisioner(SileroVadConfig config, ModelDownloader? model
 
             return await new SileroVadDetectorFactory(new SileroVadOptions(modelOnnxPath)
             {
+                ConfigureSessionOptions = config.ConfigureSessionOptions,
                 Threshold = config.Threshold,
                 ThresholdGap = config.ThresholdGap
             }).WarmUpAsync(config.WarmUp, cancellationToken);
@@ -38,6 +39,7 @@ public class SileroVadProvisioner(SileroVadConfig config, ModelDownloader? model
 
         return await new SileroVadDetectorFactory(new SileroVadOptions(memoryModel.GetModelMemory(UnarchiverCopy.ModelName).ToArray())
         {
+            ConfigureSessionOptions = config.ConfigureSessionOptions,
             Threshold = config.Threshold,
             ThresholdGap = config.ThresholdGap
         }).WarmUpAsync(config.WarmUp, cancellationToken);

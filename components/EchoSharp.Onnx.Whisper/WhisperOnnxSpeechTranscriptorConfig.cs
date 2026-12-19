@@ -1,9 +1,17 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
+using Microsoft.ML.OnnxRuntime;
+
 namespace EchoSharp.Onnx.Whisper;
 
 public class WhisperOnnxSpeechTranscriptorConfig
 {
+    /// <summary>
+    /// Configures each new ONNX Runtime session before loading the model.
+    /// EchoSharp owns and disposes the options. Do not retain or dispose them.
+    /// </summary>
+    public Action<SessionOptions>? ConfigureSessionOptions { get; set; }
+
     /// <summary>
     /// The path where the model file will be downloaded and used for transcription.
     /// </summary>

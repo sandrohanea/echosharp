@@ -53,7 +53,10 @@ public class WhisperOnnxSpeechTranscriptorProvisioner(WhisperOnnxSpeechTranscrip
                 cancellationToken);
 
             var modelOnnxPath = Path.Combine(config.ModelPath, UnarchiverCopy.ModelName);
-            return await new WhisperOnnxSpeechTranscriptorFactory(modelOnnxPath).WarmUpAsync(config.WarmUp, cancellationToken);
+            return await new WhisperOnnxSpeechTranscriptorFactory(modelOnnxPath)
+            {
+                ConfigureSessionOptions = config.ConfigureSessionOptions
+            }.WarmUpAsync(config.WarmUp, cancellationToken);
         }
 
         using var memoryModel = new MemoryModel();
@@ -65,6 +68,8 @@ public class WhisperOnnxSpeechTranscriptorProvisioner(WhisperOnnxSpeechTranscrip
             cancellationToken);
 
         return await new WhisperOnnxSpeechTranscriptorFactory(memoryModel.GetModelMemory(UnarchiverCopy.ModelName).ToArray())
-            .WarmUpAsync(config.WarmUp, cancellationToken);
+        {
+            ConfigureSessionOptions = config.ConfigureSessionOptions
+        }.WarmUpAsync(config.WarmUp, cancellationToken);
     }
 }
