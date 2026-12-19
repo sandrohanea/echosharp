@@ -2,12 +2,6 @@
   
   <Import Project="..\..\CopyModels.targets" />
   
-  <PropertyGroup>
-    <TargetFrameworks>
-      net8.0;net10.0;
-    </TargetFrameworks>
-  </PropertyGroup>
-  
   <ItemGroup>
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Whisper.net.Runtime" />
