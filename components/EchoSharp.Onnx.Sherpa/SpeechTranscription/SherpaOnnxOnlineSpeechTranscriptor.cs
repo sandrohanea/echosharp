@@ -26,17 +26,18 @@ internal sealed partial class SherpaOnnxOnlineSpeechTranscriptor(SherpaProvider<
 
     public async IAsyncEnumerable<TranscriptSegment> TranscribeAsync(IAudioSource source, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var recognizer = recognizers.Get((int)source.SampleRate);
+        var sampleRate = checked((int)source.SampleRate);
+        var recognizer = recognizers.Get(sampleRate);
 
         var samplesMemory = await source.GetSamplesAsync(0, cancellationToken: cancellationToken);
 
-        var stream = recognizer.CreateStream();
-        AddWaveData(stream, samplesMemory);
+        using var stream = recognizer.CreateStream();
+        AddWaveData(stream, sampleRate, samplesMemory);
 
-        var silence = silenceSources.Get((int)source.SampleRate);
+        var silence = silenceSources.Get(sampleRate);
 
         var silenceSamples = await silence.GetSamplesAsync(0, cancellationToken: cancellationToken);
-        AddWaveData(stream, silenceSamples);
+        AddWaveData(stream, sampleRate, silenceSamples);
         stream.InputFinished();
 
         while (recognizer.IsReady(stream))
@@ -100,11 +101,11 @@ internal sealed partial class SherpaOnnxOnlineSpeechTranscriptor(SherpaProvider<
         yield return transcriptSegment;
     }
 
-    private static unsafe void AddWaveData(OnlineStream stream, Memory<float> samples)
+    private static unsafe void AddWaveData(OnlineStream stream, int sampleRate, Memory<float> samples)
     {
         fixed (float* samplesPtr = samples.Span)
         {
-            AcceptWaveform(stream.Handle, 16000, (IntPtr)samplesPtr, samples.Length);
+            AcceptWaveform(stream.Handle, sampleRate, (IntPtr)samplesPtr, samples.Length);
         }
     }
 }
