@@ -300,11 +300,7 @@ internal class WaveFileUtils
         var nextChunk = ArrayPool<byte>.Shared.Rent(extraBytesNeeded);
         returnItems.Add(nextChunk);
         var chunkMemory = nextChunk.AsMemory(0, extraBytesNeeded);
-#if NET8_0_OR_GREATER
         var actualReadNext = await stream.ReadAsync(chunkMemory, cancellationToken);
-#else
-        var actualReadNext = await stream.ReadAsync(nextChunk, 0, extraBytesNeeded, cancellationToken);
-#endif
         if (actualReadNext != extraBytesNeeded)
         {
             return false;

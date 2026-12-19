@@ -25,13 +25,7 @@ public class Sha512Hasher : IHasher
         try
         {
             using var fileStream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
-#if NET8_0_OR_GREATER
             var hash = await sha512.ComputeHashAsync(fileStream, cancellationToken);
-#else
-            var hash = sha512.ComputeHash(fileStream);
-            // This is a workaround for the lack of ComputeHashAsync in .NET Standard
-            await Task.CompletedTask;
-#endif
             return Convert.ToBase64String(hash);
         }
         finally

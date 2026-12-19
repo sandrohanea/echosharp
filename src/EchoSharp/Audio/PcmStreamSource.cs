@@ -53,14 +53,12 @@ public abstract class PcmStreamSource(Stream pcmStream, bool leaveOpen = true, i
         var totalFramesAvailable = Math.Min(FramesCount - startFrame, maxFrames);
         var totalBytesToRead = (int)(totalFramesAvailable * SourceFrameSize);
 
-#if NET8_0_OR_GREATER
         if (aggregationStrategy == null)
         {
             var bytesToRead = Math.Min(totalBytesToRead, destination.Length);
             var bytesRead = await pcmStream.ReadAsync(destination.Slice(0, bytesToRead), cancellationToken);
             return bytesRead / SourceFrameSize;
         }
-#endif
 
         var buffer = ArrayPool<byte>.Shared.Rent(totalBytesToRead);
         try
@@ -109,11 +107,7 @@ public abstract class PcmStreamSource(Stream pcmStream, bool leaveOpen = true, i
 
                 var bytesToRead = framesToRead * SourceFrameSize;
 
-#if NET8_0_OR_GREATER
                 var bytesRead = await pcmStream.ReadAsync(buffer.AsMemory(0, bytesToRead), cancellationToken);
-#else
-                var bytesRead = await pcmStream.ReadAsync(buffer, 0, bytesToRead, cancellationToken);
-#endif
 
                 if (bytesRead == 0)
                 {
@@ -187,13 +181,7 @@ public abstract class PcmStreamSource(Stream pcmStream, bool leaveOpen = true, i
 
     private async Task<int> ReadAndAggregateAsync(int bytesToRead, Memory<byte> buffer, CancellationToken cancellationToken)
     {
-#if NET8_0_OR_GREATER
         var bytesRead = await pcmStream.ReadAsync(buffer.Slice(0, bytesToRead), cancellationToken);
-#else
-        var tempBuffer = new byte[bytesToRead];
-        var bytesRead = await pcmStream.ReadAsync(tempBuffer, 0, bytesToRead, cancellationToken);
-        tempBuffer.CopyTo(buffer);
-#endif
 
         if (aggregationStrategy != null && bytesRead > 0)
         {

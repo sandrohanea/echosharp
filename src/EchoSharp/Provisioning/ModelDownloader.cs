@@ -58,11 +58,7 @@ public class ModelDownloader(HttpClient httpClient)
             }
         }
 
-#if NET8_0_OR_GREATER
         using var archiveStream = await httpClient.GetStreamAsync(model.Uri, cancellationToken);
-#else
-        using var archiveStream = await httpClient.GetStreamAsync(model.Uri);
-#endif
 
         unarchiver ??= model.ArchiveType switch
         {

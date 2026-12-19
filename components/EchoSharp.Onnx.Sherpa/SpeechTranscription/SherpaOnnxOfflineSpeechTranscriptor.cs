@@ -13,13 +13,8 @@ internal sealed partial class SherpaOnnxOfflineSpeechTranscriptor(SherpaProvider
 {
     // AcceptWaveform is not accepting Memory<float> nor Span<float> directly (only array) so we use the underlying native call directly in order to not copy the memory for each call.
 
-#if NET8_0_OR_GREATER
     [LibraryImport("sherpa-onnx-c-api", EntryPoint = "SherpaOnnxAcceptWaveformOffline")]
     private static partial void AcceptWaveform(IntPtr handle, int sampleRate, IntPtr samples, int n);
-#else
-    [DllImport("sherpa-onnx-c-api", EntryPoint = "SherpaOnnxAcceptWaveformOffline")]
-    private static extern void AcceptWaveform(IntPtr handle, int sampleRate, IntPtr samples, int n);
-#endif
 
     public void Dispose()
     {

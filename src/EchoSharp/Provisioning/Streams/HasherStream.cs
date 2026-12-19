@@ -58,7 +58,6 @@ public class HasherStream(Stream source, HashAlgorithm hashAlgorithm, Concurrent
         return bytesRead;
     }
 
-#if NET8_0_OR_GREATER
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer,
         CancellationToken cancellationToken = default)
     {
@@ -73,21 +72,6 @@ public class HasherStream(Stream source, HashAlgorithm hashAlgorithm, Concurrent
         HandleReadData(buffer.Span, bytesRead);
         return bytesRead;
     }
-#else
-    public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-    {
-        var bytesRead = await source.ReadAsync(buffer, offset, count, cancellationToken);
-        if (bytesRead == 0)
-        {
-            ComputeAndVerifyHash();
-            return 0;
-        }
-
-        HandleReadData(buffer, offset, bytesRead);
-
-        return bytesRead;
-    }
-#endif
 
     /// <summary>
     /// Applies the skip/hash logic to the bytes just read. 
@@ -95,7 +79,7 @@ public class HasherStream(Stream source, HashAlgorithm hashAlgorithm, Concurrent
     /// (starting from Position - bytesRead up to Position).
     /// </summary>
     /// <remarks>
-    /// This overload is for array segments; see the Memory/Span overload below for .NET 8.
+    /// Synchronous reads pass the byte array and its starting offset.
     /// </remarks>
     private void HandleReadData(byte[] buffer, int offset, int bytesRead)
     {
@@ -133,9 +117,8 @@ public class HasherStream(Stream source, HashAlgorithm hashAlgorithm, Concurrent
         hashPosition += newBytesCount;
     }
 
-#if NET8_0_OR_GREATER
     /// <summary>
-    /// This overload works for .NET 8's <c>ReadAsync(Memory&lt;byte&gt;...)</c>.
+    /// Asynchronous reads pass a span starting at the first byte read.
     /// </summary>
     private void HandleReadData(Span<byte> buffer, int bytesRead)
     {
@@ -172,7 +155,6 @@ public class HasherStream(Stream source, HashAlgorithm hashAlgorithm, Concurrent
         cryptoStream.Write(newSegment);
         hashPosition += newBytesCount;
     }
-#endif
 
     public override long Seek(long offset, SeekOrigin origin)
     {

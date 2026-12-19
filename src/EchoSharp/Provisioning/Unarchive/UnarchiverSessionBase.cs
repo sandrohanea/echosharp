@@ -106,11 +106,7 @@ public abstract class UnarchiverSessionBase(IHasher hasher, Stream source, Unarc
                     Directory.CreateDirectory(destDirectory);
                 }
                 using var fileStream = File.Open(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-#if NET8_0_OR_GREATER
                 await hasherEntryStream.CopyToAsync(fileStream, cancellationToken);
-#else
-                await hasherEntryStream.CopyToAsync(fileStream);
-#endif
             }
             else if (options.MemoryModel != null)
             {

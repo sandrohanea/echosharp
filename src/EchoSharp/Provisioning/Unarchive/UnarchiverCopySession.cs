@@ -48,11 +48,7 @@ internal class UnarchiverCopySession(IHasher hasher, Stream source, UnarchiverOp
         if (fileStream != null)
         {
             // TODO: Check max size and abort if exceeded
-#if NET8_0_OR_GREATER
             await hasherStream.CopyToAsync(fileStream, cancellationToken);
-#else
-            await hasherStream.CopyToAsync(fileStream);
-#endif
         }
         else
         {

@@ -81,7 +81,6 @@ public class WaveFileStream : Stream
 
     public override long Position { get; set; }
 
-#if NET8_0_OR_GREATER
     public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         return ReadInternalAsync(buffer, cancellationToken);
@@ -91,17 +90,12 @@ public class WaveFileStream : Stream
     {
         return ReadInternal(buffer);
     }
-#endif
 
     public async Task WriteToFileAsync(string fileName, CancellationToken cancellationToken = default)
     {
         using var fileStream = File.OpenWrite(fileName);
 
-#if NET8_0_OR_GREATER
         await fileStream.WriteAsync(headerBuffer.AsMemory(0, 44), cancellationToken);
-#else
-        await fileStream.WriteAsync(headerBuffer, 0, 44, cancellationToken);
-#endif
         var framesPerTurn = 2048;
         var bytesPerFrame = source.ChannelCount * source.BitsPerSample / 8;
         var buffer = ArrayPool<byte>.Shared.Rent(framesPerTurn * bytesPerFrame);
@@ -114,11 +108,7 @@ public class WaveFileStream : Stream
                 position += actualRead;
                 var bytesRead = actualRead * bytesPerFrame;
 
-#if NET8_0_OR_GREATER
                 await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
-#else
-                await fileStream.WriteAsync(buffer, 0, bytesRead, cancellationToken);
-#endif
                 if (framesPerTurn != actualRead)
                 {
                     break;
