@@ -12,7 +12,6 @@
 
   <ItemGroup>
     <PackageReference Include="OpenAI" />
-    <PackageReference Include="System.Text.Json" />
   </ItemGroup>
 
 
