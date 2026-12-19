@@ -31,13 +31,31 @@ public sealed class SherpaOnnxSpeechTranscriptorFactory : ISpeechTranscriptorFac
 
     public SherpaOnnxSpeechTranscriptorFactory(SherpaOnnxOnlineTranscriptorOptions options)
     {
+        // Capture the validated model before deferring native recognizer creation.
+        var model = options.OnlineModelConfig;
+        var hasEncoder = !string.IsNullOrWhiteSpace(model.Transducer.Encoder);
+        var hasDecoder = !string.IsNullOrWhiteSpace(model.Transducer.Decoder);
+        var hasJoiner = !string.IsNullOrWhiteSpace(model.Transducer.Joiner);
+        if (hasEncoder || hasDecoder || hasJoiner)
+        {
+            if (!string.IsNullOrWhiteSpace(model.NemoCtc.Model))
+            {
+                throw new ArgumentException("Choose either NemoCtc or Transducer. For Parakeet TDT, use an offline NeMo transducer.", nameof(options));
+            }
+
+            if (!hasEncoder || !hasDecoder || !hasJoiner)
+            {
+                throw new ArgumentException("An online transducer requires separate Encoder, Decoder and Joiner model paths.", nameof(options));
+            }
+        }
+
         // We need these providers as sample rate is required when recognizer is created, but we'll have it only when audio will be transcribed (later).
         silenceProvider = new SherpaProvider<SilenceAudioSource>((sampleRate) => new SilenceAudioSource(TimeSpan.FromSeconds(0.3), (uint)sampleRate));
         onlineProvider = new(sr =>
         {
             var onlineConfig = new OnlineRecognizerConfig
             {
-                ModelConfig = options.OnlineModelConfig
+                ModelConfig = model
             };
             onlineConfig.FeatConfig.FeatureDim = options.Features;
             onlineConfig.FeatConfig.SampleRate = sr;
