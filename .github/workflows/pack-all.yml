@@ -32,6 +32,9 @@ jobs:
         run: dotnet restore .\EchoSharp.slnx --tl:off
 
       - name: Build and pack all
+        env:
+          IS_PREVIEW: ${{ inputs.IsPreview }}
+          PREVIEW_SUFFIX: ${{ inputs.PreviewSuffix }}
         run: |
           $xml = [Xml](Get-Content .\PackageVersion.props)
           $configuredVersion = [string]$xml.Project.PropertyGroup.Version
@@ -40,15 +43,21 @@ jobs:
           }
 
           $version = $configuredVersion.Split('-')[0].Trim()
-          $previewSuffix = if ('${{ inputs.IsPreview }}' -eq 'true') { '-${{ inputs.PreviewSuffix }}' } else { '' }
-          $packageVersion = "$version$previewSuffix"
+          $packageVersion = $version
+          if ($env:IS_PREVIEW -eq 'true') {
+            if ($env:PREVIEW_SUFFIX -notmatch '^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*$') {
+              throw "A preview build requires a valid PreviewSuffix."
+            }
+            $packageVersion = "$version-$env:PREVIEW_SUFFIX"
+          }
 
           $projects = @(
             '.\src\EchoSharp\EchoSharp.csproj'
           ) + (Get-ChildItem .\components -Filter *.csproj -Recurse | Sort-Object FullName | ForEach-Object { $_.FullName })
 
           foreach ($project in $projects) {
-            dotnet build $project --no-restore -c Release --tl:off
+            dotnet build $project --no-restore -c Release --tl:off -p:Version=$packageVersion
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
           if (-not (Test-Path .\nupkgs)) {
@@ -57,6 +66,7 @@ jobs:
 
           foreach ($project in $projects) {
             dotnet pack $project --no-build -c Release --tl:off -p:Version=$packageVersion -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg -o .\nupkgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
         shell: pwsh
 
@@ -64,5 +74,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: nupkgs
+          if-no-files-found: error
           path: |
             nupkgs/*nupkg

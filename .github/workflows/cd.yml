@@ -25,10 +25,6 @@ on:
         type: boolean
         default: true
 
-env:
-  IS_PREVIEW: ${{ inputs.IsPreview }}
-  PREVIEW_SUFFIX: ${{ inputs.PreviewSuffix }}
-
 jobs:
   pack-all:
     uses: ./.github/workflows/pack-all.yml

@@ -47,7 +47,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2
         if: success() || failure()    # run this step even if previous step failed
         with:
-          name: Whisper.net MacOs Test Results
+          name: EchoSharp Windows Test Results
           path: ./**/*.trx
           reporter: dotnet-trx
 
@@ -55,6 +55,6 @@ jobs:
         uses: actions/upload-artifact@v7
         if: success() || failure()    # run this step even if the previous step failed
         with:
-          name: test-results-macos
+          name: test-results-windows
           path: ./**/*.trx
           retention-days: 7

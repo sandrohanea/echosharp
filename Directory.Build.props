@@ -16,6 +16,6 @@
 		<RepositoryType>GIT</RepositoryType>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<PackageLicenseFile>LICENSE</PackageLicenseFile>
-    <PackageReadmeFile>readme.md</PackageReadmeFile>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
 	</PropertyGroup>
 </Project>
