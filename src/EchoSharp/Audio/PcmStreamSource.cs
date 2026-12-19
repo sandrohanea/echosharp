@@ -114,15 +114,15 @@ public abstract class PcmStreamSource(Stream pcmStream, bool leaveOpen = true, i
                     break;
                 }
 
-                var samplesNeeded = indexSamples + bytesRead / SourceFrameSize;
+                var samplesNeeded = indexSamples + bytesRead / SourceFrameSize * ChannelCount;
                 if (samplesNeeded > samples.Length)
                 {
                     Array.Resize(ref samples, samplesNeeded * 2);
                 }
 
-                var framesProcessed = ConvertBufferToSamples(buffer.AsMemory(0, bytesRead), samples, indexSamples);
-                indexSamples += framesProcessed;
-                maxFrames -= framesProcessed;
+                var samplesProcessed = ConvertBufferToSamples(buffer.AsMemory(0, bytesRead), samples, indexSamples);
+                indexSamples += samplesProcessed;
+                maxFrames -= samplesProcessed / ChannelCount;
 
                 if (bytesRead < bytesToRead)
                 {

@@ -22,9 +22,6 @@ public sealed class ResamplerAudioSource : IAudioSource
     private long _currentFrameInResampledDomain;
     private long _currentFrameInSourceDomain;
 
-    private float[] resamplerInputBuffer = [];  // Storage for feeding the resampler
-    private float[] resamplerOutputBuffer = []; // Temporary buffer for resampler’s output
-
     // We store the ratio once, to avoid recomputing:
     private readonly double ratio; // ratio = source.SampleRate / targetSampleRate
 
@@ -41,7 +38,7 @@ public sealed class ResamplerAudioSource : IAudioSource
 
         this.targetSampleRate = targetSampleRate;
         _resampler = new WdlResampler();
-        _resampler.SetFeedMode(true); // We'll do a "feed" approach
+        _resampler.SetFeedMode(false); // Request output frames and let WDL calculate the input required.
 
         // Precompute ratio for converting from new sample rate domain -> old domain
         //   new frames -> old frames
@@ -107,85 +104,36 @@ public sealed class ResamplerAudioSource : IAudioSource
         var availableFrames = FramesCount - startFrame;
         var framesToGenerate = (int)Math.Min(maxFrames, availableFrames);
 
-        // We'll produce up to framesToGenerate in the *resampled* domain
-        // Let's accumulate them in a local buffer and feed from the source as needed.
-        // Because WdlResampler in feed mode typically works like:
-        //   1) We prepare an input buffer,
-        //   2) We supply actual input frames,
-        //   3) We read the output from the resampler,
-        //   4) If we need more output frames, we feed more input from the source, etc.
-        //
-        // We'll do that in a while loop until we fill the entire framesToGenerate or we run out of source data.
-
         var output = new float[framesToGenerate * ChannelCount];
         var totalOutputProduced = 0;
 
         while (totalOutputProduced < framesToGenerate)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var framesLeft = framesToGenerate - totalOutputProduced;
+            var requested = _resampler.ResamplePrepare(framesLeft, ChannelCount, out _);
+            var available = (int)Math.Min(requested, source.FramesCount - _currentFrameInSourceDomain);
+            var input = available > 0
+                ? await source.GetSamplesAsync(_currentFrameInSourceDomain, available, cancellationToken)
+                : Memory<float>.Empty;
 
-            // Step 1: Prepare the resampler with how many output frames we want
-            var requestedInputFrames = _resampler.ResamplePrepare(
+            // NAudio 3 exposes the input buffer as a span. Reacquire it after
+            // awaiting the source, before consuming the prepared block.
+            _resampler.ResamplePrepare(framesLeft, ChannelCount, out var inputBuffer);
+            input.Span.CopyTo(inputBuffer);
+            var inputFrames = input.Length / ChannelCount;
+            _currentFrameInSourceDomain += inputFrames;
+            var produced = _resampler.ResampleOut(
+                output.AsSpan(totalOutputProduced * ChannelCount),
+                inputFrames,
                 framesLeft,
-                ChannelCount,
-                out var inBuf,
-                out var inOffset
-            );
+                ChannelCount);
 
-            // Step 2: We must fill up to requestedInputFrames from the source, if available
-            //         but only if the resampler says it *needs* more input.
-            if (requestedInputFrames > 0)
+            if (produced == 0 && inputFrames == 0)
             {
-                var sourceFramesLeft = source.FramesCount - _currentFrameInSourceDomain;
-                var canRead = (int)Math.Min(requestedInputFrames, sourceFramesLeft);
-
-                if (canRead <= 0)
-                {
-                    // No more source data
-                    // We can "flush" the resampler by calling ResampleOut with nsamples_in=0
-                    // but if there's no input, it will only produce leftover if feedmode expects that.
-                    canRead = 0;
-                }
-                else
-                {
-                    // Read float samples from the underlying source
-                    var inputSamples = await source.GetSamplesAsync(
-                        _currentFrameInSourceDomain,
-                        canRead,
-                        cancellationToken
-                    );
-
-                    // Copy them into the resampler input buffer
-                    inputSamples.CopyTo(inBuf.AsMemory(inOffset, canRead * ChannelCount));
-
-                    // Advance the underlying source position
-                    _currentFrameInSourceDomain += canRead;
-                }
-
-                // Step 3: Produce output from the resampler
-                var outputProducedThisPass = _resampler.ResampleOut(
-                    output,
-                    totalOutputProduced * ChannelCount,
-                    canRead,
-                    framesLeft,
-                    ChannelCount
-                );
-
-                totalOutputProduced += outputProducedThisPass;
-
-                // If we produced 0 frames but still requested input frames, 
-                // then the source might be exhausted.
-                if (outputProducedThisPass == 0 && canRead == 0)
-                {
-                    break;
-                }
-            }
-            else
-            {
-                // If the resampler doesn't need more input but we still want more output,
-                // there's not much we can do -> break to avoid infinite loop
                 break;
             }
+            totalOutputProduced += produced;
         }
 
         // Now totalOutputProduced is how many frames we actually have
@@ -243,8 +191,6 @@ public sealed class ResamplerAudioSource : IAudioSource
         _currentFrameInResampledDomain = 0;
         _currentFrameInSourceDomain = 0;
         _resampler.Reset();
-        resamplerInputBuffer = [];
-        resamplerOutputBuffer = [];
     }
 
     /// <summary>

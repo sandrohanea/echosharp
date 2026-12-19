@@ -17,7 +17,7 @@ public class MemoryAudioSourceTests
 
         var audioSource = new MemoryAudioSource(samples, null, 44100, channelCount: 2);
         // Act
-        var result = await audioSource.GetSamplesAsync(0);
+        var result = await audioSource.GetSamplesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
         // Assert
         Assert.Equal(new float[] { 1f, 2f, 3f, 4f, 5f, 6f }, result.Span.ToArray());
     }
@@ -74,7 +74,7 @@ public class MemoryAudioSourceTests
 
         var audioSource = new MemoryAudioSource(samples, bytes, 44100, channelCount: 2);
         // Act
-        var result = await audioSource.GetSamplesAsync(0);
+        var result = await audioSource.GetSamplesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         ArrayAssert.EqualApprox(floats, result.Span.ToArray());
@@ -109,7 +109,7 @@ public class MemoryAudioSourceTests
         var audioSource = new MemoryAudioSource(samples, bytes, 44100, channelCount: 2);
 
         // Act
-        var result = await audioSource.GetFramesAsync(0);
+        var result = await audioSource.GetFramesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(3 * 2 * 2, result.Length); // 2 frames with 2 channels and 2 bytes each
@@ -151,7 +151,7 @@ public class MemoryAudioSourceTests
 
         var audioSource = new MemoryAudioSource(samples, bytes, 44100, channelCount: 2);
         // Act
-        var result = await audioSource.GetSamplesAsync(1, 2);
+        var result = await audioSource.GetSamplesAsync(1, 2, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         ArrayAssert.EqualApprox([floats[2], floats[3], floats[4], floats[5]], result.Span.ToArray());
@@ -185,7 +185,7 @@ public class MemoryAudioSourceTests
 
         var audioSource = new MemoryAudioSource(samples, bytes, 44100, channelCount: 2);
         // Act
-        var result = await audioSource.GetFramesAsync(1, 2);
+        var result = await audioSource.GetFramesAsync(1, 2, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(2 * 2 * 2, result.Length); // 2 frames with 2 channels and 2 bytes each

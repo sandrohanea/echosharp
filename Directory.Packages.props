@@ -3,13 +3,10 @@
   https://learn.microsoft.com/en-us/nuget/consume-packages/Central-Package-Management-->
   <ItemGroup>
     <PackageVersion Include="Azure.Core" Version="1.65.1" />
-    <PackageVersion Include="Azure.Identity" Version="1.21.0" />
-    <!-- NAudio 2.4+ removes Mp3FileReader from the non-Windows targets used here. -->
-    <PackageVersion Include="NAudio" Version="2.3.0" />
+    <PackageVersion Include="NAudio" Version="3.4.0" />
+    <PackageVersion Include="NLayer.NAudioSupport" Version="3.0.1" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
-    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
-    <!-- Dependencies for OpenAI / AzureOpenAI -->
-    <PackageVersion Include="Azure.AI.OpenAI" Version="2.1.0" />
+    <!-- Dependencies for OpenAI -->
     <PackageVersion Include="OpenAI" Version="2.15.0" />
     <!-- Dependencies for Onnx-->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
@@ -19,7 +16,7 @@
     <PackageVersion Include="Whisper.net" Version="1.9.1" />
     <PackageVersion Include="Whisper.net.Runtime" Version="1.9.1" />
     <!-- Dependencies for Sherpa -->
-    <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+    <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
     <!-- Dependencies for SharpZipLib -->
     <PackageVersion Include="SharpZipLib" Version="1.4.2" />
     <!-- Dependencies for AzureAI -->
@@ -27,8 +24,7 @@
     <!-- Tests -->
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
-    <PackageVersion Include="Whisper.net.Runtime.Cuda.Windows" Version="1.9.1" />
-    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 </Project>

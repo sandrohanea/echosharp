@@ -2,6 +2,12 @@
 
 Each example is a standalone .NET console program with implicit usings enabled. Reference `EchoSharp.Onnx.Sherpa`, extract the indicated archive under `models/`, and run the program from the directory containing `models/`.
 
+## Upgrade from Sherpa 1.x
+
+EchoSharp uses [org.k2fsa.sherpa.onnx 2.0.4](https://www.nuget.org/packages/org.k2fsa.sherpa.onnx/2.0.4). If your application pins Sherpa directly, update that reference and any platform-specific Sherpa runtime packages together. Rebuild the app and publish to a clean directory to avoid mixing managed and native versions.
+
+The EchoSharp online and offline factories retain their existing configuration APIs. If you also use Sherpa’s lower-level APIs, `CircularBuffer.Head`, the first argument of `CircularBuffer.Get`, and `SpeechSegment.Start` now use `long` for sample positions.
+
 ## Choose one model family
 
 Use the configuration that matches the model’s export. For example, an online NeMo CTC model takes a single graph in `OnlineModelConfig.NemoCtc.Model`. An online transducer takes three separate graphs in `Transducer.Encoder`, `Transducer.Decoder` and `Transducer.Joiner`. Use the token table from the same model package. A combined `decoder_joint` graph cannot fill the two separate decoder and joiner fields.
@@ -38,6 +44,8 @@ await foreach (var segment in transcriptor.TranscribeAsync(source, CancellationT
 ```
 
 For live capture, pass the offline factory to `EchoSharpRealtimeTranscriptorFactory` with a voice activity detector. EchoSharp sends the resulting speech segments to the offline recognizer.
+
+To run the optional offline regression test, set `ECHOSHARP_PARAKEET_MODEL_DIR` to the absolute path of the extracted model directory and run `dotnet test tests/EchoSharp.Tests --filter FullyQualifiedName~OfflineParakeet`. The standard test download omits this large model.
 
 ## Spot keywords with Sherpa
 
@@ -79,4 +87,4 @@ The example prints `LIGHT UP`. The keywords file uses the model’s tokenization
 
 ## Diagnose Linux native library conflicts
 
-Sherpa’s runtime packages supply both `libsherpa-onnx-c-api.so` and `libonnxruntime.so`. If loading the C API fails with a missing `VERS_*` symbol, inspect the app’s published native libraries and run `dotnet list package --include-transitive`. A separate ONNX Runtime package can introduce a different binary with the same name. EchoSharp’s Sherpa component needs only the native runtime that ships with Sherpa. Other components in the same application can have their own runtime requirements.
+Sherpa’s runtime packages supply both `libsherpa-onnx-c-api.so` and `libonnxruntime.so`. If loading the C API fails with a missing `VERS_*` symbol, inspect the app’s published native libraries and run `dotnet list package --include-transitive`. For example, the Linux x64 Sherpa 2.0.4 C API expects `VERS_1.28.2`, while the Linux x64 library in Microsoft.ML.OnnxRuntime 1.32.0 exports `VERS_1.32.0` under the same filename. Check the symbol versions with `readelf --version-info` on each library. EchoSharp’s Sherpa component needs only the native runtime that ships with Sherpa. Other components in the same application can have their own runtime requirements.

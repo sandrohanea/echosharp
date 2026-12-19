@@ -12,44 +12,47 @@ public class AwaitableAudioSourceTests
     [Fact]
     public async Task InitializeAndDirectWritesNotifyPendingReaders()
     {
+        var token = TestContext.Current.CancellationToken;
         using var source = new AwaitableAudioSource();
-        var initialized = source.WaitForInitializationAsync(default);
+        var initialized = source.WaitForInitializationAsync(token);
         source.Initialize(new AudioSourceHeader { Channels = 1, SampleRate = 16000, BitsPerSample = 16 });
-        await initialized.WaitAsync(Timeout);
+        await initialized.WaitAsync(Timeout, token);
 
-        var firstFrame = source.WaitForNewSamplesAsync(0, default);
+        var firstFrame = source.WaitForNewSamplesAsync(0, token);
         source.AddFrame(new float[] { 0.5f });
-        await firstFrame.WaitAsync(Timeout);
+        await firstFrame.WaitAsync(Timeout, token);
 
-        var nextFrame = source.WaitForNewSamplesAsync(source.Duration, default);
+        var nextFrame = source.WaitForNewSamplesAsync(source.Duration, token);
         source.AddFrame(new byte[] { 0, 0 });
-        await nextFrame.WaitAsync(Timeout);
+        await nextFrame.WaitAsync(Timeout, token);
         Assert.Equal(2, source.FramesCount);
     }
 
     [Fact]
     public async Task CancelledReaderDoesNotConsumeFlush()
     {
+        var token = TestContext.Current.CancellationToken;
         using var source = new AwaitableAudioSource();
         source.Initialize(new AudioSourceHeader { Channels = 1, SampleRate = 16000, BitsPerSample = 16 });
         using var cancellation = new CancellationTokenSource();
         var reading = source.WaitForNewSamplesAsync(0, cancellation.Token);
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(Timeout));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(Timeout, token));
 
-        var next = source.WaitForNewSamplesAsync(0, default);
+        var next = source.WaitForNewSamplesAsync(0, token);
         source.Flush();
-        await next.WaitAsync(Timeout);
+        await next.WaitAsync(Timeout, token);
         Assert.Throws<InvalidOperationException>(() => source.AddFrame(new float[] { 1 }));
     }
 
     [Fact]
     public async Task FlushBeforeInitializationEndsPendingRead()
     {
+        var token = TestContext.Current.CancellationToken;
         using var source = new AwaitableWaveFileSource();
-        var initialized = source.WaitForInitializationAsync(default);
+        var initialized = source.WaitForInitializationAsync(token);
         source.Flush();
-        await Assert.ThrowsAsync<EndOfStreamException>(() => initialized.WaitAsync(Timeout));
+        await Assert.ThrowsAsync<EndOfStreamException>(() => initialized.WaitAsync(Timeout, token));
     }
 
     [Theory]
@@ -68,7 +71,8 @@ public class AwaitableAudioSourceTests
         Assert.True(source.IsInitialized);
         Assert.Equal(0, source.FramesCount);
         source.WriteData(new byte[] { 0, 64 });
-        Assert.Equal(new float[] { 0.5f }, (await source.GetSamplesAsync(0)).ToArray());
+        var samples = await source.GetSamplesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new float[] { 0.5f }, samples.ToArray());
     }
 
     [Fact]
@@ -82,7 +86,8 @@ public class AwaitableAudioSourceTests
         Assert.Equal(0, source.FramesCount);
         reusableBuffer[1] = 0;
         source.WriteData(reusableBuffer);
-        Assert.Equal(new float[] { 0.25f }, (await source.GetSamplesAsync(0)).ToArray());
+        var samples = await source.GetSamplesAsync(0, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new float[] { 0.25f }, samples.ToArray());
     }
 
     [Theory]
@@ -94,7 +99,10 @@ public class AwaitableAudioSourceTests
         source.Initialize(new AudioSourceHeader { Channels = 2, SampleRate = 16000, BitsPerSample = 16 });
         source.AddFrame(new byte[] { 0, 64, 0, 0 });
         source.AddFrame(new float[] { 0, -0.5f });
-        Assert.Equal(new float[] { 0.5f, 0, 0, -0.5f }, (await source.GetSamplesAsync(0)).ToArray());
-        Assert.Equal(8, (await source.GetFramesAsync(0)).Length);
+        var token = TestContext.Current.CancellationToken;
+        var samples = await source.GetSamplesAsync(0, cancellationToken: token);
+        var frames = await source.GetFramesAsync(0, cancellationToken: token);
+        Assert.Equal(new float[] { 0.5f, 0, 0, -0.5f }, samples.ToArray());
+        Assert.Equal(8, frames.Length);
     }
 }

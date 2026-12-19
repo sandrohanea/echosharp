@@ -1,8 +1,10 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using EchoSharp.Audio;
+using EchoSharp.Config;
 using EchoSharp.Onnx.Sherpa.Internals;
 using EchoSharp.SpeechTranscription;
 using SherpaOnnx;
@@ -11,8 +13,7 @@ namespace EchoSharp.Onnx.Sherpa.SpeechTranscription;
 
 internal sealed partial class SherpaOnnxOfflineSpeechTranscriptor(SherpaProvider<OfflineRecognizer> recognizers, SherpaProvider<SilenceAudioSource> silenceSources) : ISpeechTranscriptor
 {
-    // AcceptWaveform is not accepting Memory<float> nor Span<float> directly (only array) so we use the underlying native call directly in order to not copy the memory for each call.
-
+    // The managed array overload would submit the entire rented buffer, including unused capacity.
     [LibraryImport("sherpa-onnx-c-api", EntryPoint = "SherpaOnnxAcceptWaveformOffline")]
     private static partial void AcceptWaveform(IntPtr handle, int sampleRate, IntPtr samples, int n);
 
@@ -29,18 +30,14 @@ internal sealed partial class SherpaOnnxOfflineSpeechTranscriptor(SherpaProvider
 
         using var stream = recognizer.CreateStream();
 
-        AddWaveData(stream, sampleRate, samplesMemory);
-
-        var silence = silenceSources.Get(sampleRate);
-
-        var silenceSamples = await silence.GetSamplesAsync(0, cancellationToken: cancellationToken);
-        AddWaveData(stream, sampleRate, silenceSamples);
-
+        var padding = checked((int)silenceSources.Get(sampleRate).FramesCount);
+        AddWaveData(stream, sampleRate, samplesMemory.Span, padding);
         recognizer.Decode(stream);
 
-        var text = stream.Result.Text;
-        var tokens = stream.Result.Tokens;
-        var timeStamps = stream.Result.Timestamps;
+        var result = stream.Result;
+        var text = result.Text;
+        var tokens = result.Tokens;
+        var timeStamps = result.Timestamps;
         var transcriptSegment = new TranscriptSegment()
         {
             Text = text
@@ -93,11 +90,24 @@ internal sealed partial class SherpaOnnxOfflineSpeechTranscriptor(SherpaProvider
         yield return transcriptSegment;
     }
 
-    private static unsafe void AddWaveData(OfflineStream stream, int sampleRate, Memory<float> samples)
+    private static unsafe void AddWaveData(OfflineStream stream, int sampleRate, ReadOnlySpan<float> samples, int padding)
     {
-        fixed (float* samplesPtr = samples.Span)
+        // Sherpa finalizes an offline stream on the first call. Submit the full
+        // utterance and its trailing silence together, even for short segments.
+        var length = checked(samples.Length + padding);
+        var buffer = ArrayPool<float>.Shared.Rent(length);
+        try
         {
-            AcceptWaveform(stream.Handle, sampleRate, (IntPtr)samplesPtr, samples.Length);
+            samples.CopyTo(buffer);
+            buffer.AsSpan(samples.Length, padding).Clear();
+            fixed (float* samplesPtr = buffer)
+            {
+                AcceptWaveform(stream.Handle, sampleRate, (IntPtr)samplesPtr, length);
+            }
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(buffer, ArrayPoolConfig.ClearOnReturn);
         }
     }
 }

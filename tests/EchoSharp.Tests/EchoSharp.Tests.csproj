@@ -2,11 +2,17 @@
   
   <Import Project="..\..\CopyModels.targets" />
   
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Keep dotnet test and the CI TRX logger on the VSTest adapter. -->
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Whisper.net.Runtime" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
