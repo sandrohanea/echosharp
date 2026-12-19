@@ -32,11 +32,7 @@ public class EchoSharpRealtimeTranscriptorTests
             return;
         }
 
-        var waveSource = new AwaitableWaveFileSource(aggregationStrategy: DefaultChannelAggregationStrategies.Average);
-
-        IVadDetectorFactory vadDetectorFactory;
-
-        vadDetectorFactory = vadDetector == "webrtc"
+        IVadDetectorFactory vadDetectorFactory = vadDetector == "webrtc"
             ? new WebRtcVadSharpDetectorFactory(new WebRtcVadSharpOptions())
             : vadDetector == "silero"
             ? new SileroVadDetectorFactory(new SileroVadOptions("./models/silero_vad.onnx")
@@ -60,7 +56,7 @@ public class EchoSharpRealtimeTranscriptorTests
         modelConfig.Debug = 0;
         ctcFstDecoderConfig.Graph = "./models/sherpa-onnx-streaming-zipformer-ctc-small-2024-03-18/HLG.fst";
 
-        ISpeechTranscriptorFactory transcritorFactory = transcriptor == "whisper"
+        using ISpeechTranscriptorFactory transcriptorFactory = transcriptor == "whisper"
             ? new WhisperSpeechTranscriptorFactory("./models/ggml-base.bin")
             : new SherpaOnnxSpeechTranscriptorFactory(new SherpaOnnxOnlineTranscriptorOptions()
             {
@@ -75,11 +71,11 @@ public class EchoSharpRealtimeTranscriptorTests
         };
 
         var realTimeTranscriptorFactory = new EchoSharpRealtimeTranscriptorFactory(
-            transcritorFactory,
+            transcriptorFactory,
             vadDetectorFactory,
             vadDetectorOptions: vadDetectorOptions);
 
-        var readlTimeTranscriptor = realTimeTranscriptorFactory.Create(new RealtimeSpeechTranscriptorOptions()
+        var realTimeTranscriptor = realTimeTranscriptorFactory.Create(new RealtimeSpeechTranscriptorOptions()
         {
             LanguageAutoDetect = true,
             AutodetectLanguageOnce = true,
@@ -87,57 +83,62 @@ public class EchoSharpRealtimeTranscriptorTests
             IncludeSpeechRecogizingEvents = true,
         });
 
-        var task1 = Process(readlTimeTranscriptor, waveSource);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var audio = await File.ReadAllBytesAsync("./files/testFile.wav", timeout.Token);
+        using var source = new StreamingWaveSource(audio);
+        source.FeedNextChunk();
 
-        var file = "./files/testFile.wav";
-
-        using var fileStream = File.OpenRead(file);
-
-        while (true)
+        var events = new List<IRealtimeRecognitionEvent>();
+        await foreach (var item in realTimeTranscriptor.TranscribeAsync(source, timeout.Token))
         {
-            var buffer = new byte[9600];
-            var bytesRead = fileStream.Read(buffer, 0, buffer.Length);
-            if (bytesRead == 0)
+            events.Add(item);
+            if (item is RealtimeSegmentRecognizing && !source.IsFlushed)
             {
-                break;
-            }
-            waveSource.WriteData(buffer.AsMemory(0, bytesRead));
-            var result = await Task.WhenAny(Task.Delay(200), task1);
-            if (result == task1)
-            {
-                break;
+                // A partial has been observed. Drain the recording without repeatedly
+                // transcribing every prefix of the same utterance.
+                source.FeedRemainderAndFlush();
             }
         }
 
-        waveSource.Flush();
-        var events = await task1;
-
-        // Assert
-        var recognizingEvents = events.OfType<RealtimeSegmentRecognizing>().ToList();
-        var recognizedEvents = events.OfType<RealtimeSegmentRecognized>().ToList();
-
-        Assert.NotEmpty(recognizingEvents);
-        Assert.NotEmpty(recognizedEvents);
         Assert.IsType<RealtimeSessionStarted>(events.First());
+        Assert.Contains(events, item => item is RealtimeSegmentRecognizing);
+        Assert.Contains(events, item => item is RealtimeSegmentRecognized);
         Assert.IsType<RealtimeSessionStopped>(events.Last());
     }
 
-    private static async Task<List<IRealtimeRecognitionEvent>> Process(IRealtimeSpeechTranscriptor transcriptor, IAwaitableAudioSource source)
+    // Advance the WAV only when the transcriptor has finished processing the
+    // previous chunk. Even a slow first inference sees the same audio boundaries.
+    private sealed class StreamingWaveSource(ReadOnlyMemory<byte> remaining)
+        : AwaitableWaveFileSource(aggregationStrategy: DefaultChannelAggregationStrategies.Average), IAwaitableAudioSource
     {
-        var events = new List<IRealtimeRecognitionEvent>();
-        await foreach (var @event in transcriptor.TranscribeAsync(source, CancellationToken.None))
+        public void FeedNextChunk()
         {
-            events.Add(@event);
-            Console.WriteLine(@event.GetType());
-            if (@event is RealtimeSegmentRecognized recognizedEvent)
+            if (remaining.IsEmpty)
             {
-                Console.WriteLine(recognizedEvent.Segment.Text);
+                Flush();
+                return;
             }
-            if (@event is RealtimeSegmentRecognizing recognizing)
-            {
-                Console.WriteLine(recognizing.Segment.Text);
-            }
+
+            var size = Math.Min(9600, remaining.Length); // 300 ms of mono 16 kHz PCM16
+            WriteData(remaining[..size]);
+            remaining = remaining[size..];
         }
-        return events;
+
+        public void FeedRemainderAndFlush()
+        {
+            WriteData(remaining);
+            remaining = default;
+            Flush();
+        }
+
+        Task IAwaitableAudioSource.WaitForNewSamplesAsync(TimeSpan minimumDuration, CancellationToken cancellationToken)
+        {
+            while (!IsFlushed && Duration <= minimumDuration)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                FeedNextChunk();
+            }
+            return Task.CompletedTask;
+        }
     }
 }
