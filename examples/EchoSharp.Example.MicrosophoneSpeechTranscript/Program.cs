@@ -34,11 +34,11 @@ using WebRtcVadSharp;
 // Note: EchoSharp.Whisper.net, EchoSharp.Onnx.SileroVad and EchoSharp.WebRtc.WebRtcVadSharp can be run locally without any cloud dependencies.
 
 var vadDetectorFactory = GetVadDetector("silero"); // OR "webrtc"
-var speechTranscriptorFactory = GetSpeechTranscriptor("whisper.net"); // OR "azure fast api" OR "openai whisper"
+using var speechTranscriptorFactory = GetSpeechTranscriptor("whisper.net"); // OR "azure fast api" OR "openai whisper"
 
-var micAudioSource = new MicrophoneInputSource(deviceNumber: 1);
+using var micAudioSource = new MicrophoneInputSource();
 
-var realTimeFactory = GetRealTimeTranscriptorFactory("azure", speechTranscriptorFactory, vadDetectorFactory);
+var realTimeFactory = GetRealTimeTranscriptorFactory("echo sharp", speechTranscriptorFactory, vadDetectorFactory); // OR "azure"
 
 var realTimeTranscriptor = realTimeFactory.Create(new RealtimeSpeechTranscriptorOptions()
 {
@@ -49,13 +49,21 @@ var realTimeTranscriptor = realTimeFactory.Create(new RealtimeSpeechTranscriptor
     Language = new CultureInfo("en-US"), // Language to use for transcription
 });
 
-var microphoneTask = Task.Run(() =>
+micAudioSource.StartRecording();
+Console.WriteLine("Speak to recognize, press any key to stop...");
+var showTranscriptTask = ShowTranscriptAsync();
+var keyPressed = Task.Run(() => Console.ReadKey(intercept: true));
+if (await Task.WhenAny(keyPressed, showTranscriptTask) == keyPressed)
 {
-    micAudioSource.StartRecording();
-    Console.WriteLine("Speak to recognize, press any key to stop...");
-    Console.ReadKey();
+    await keyPressed;
     micAudioSource.StopRecording();
-});
+}
+
+await showTranscriptTask;
+if (micAudioSource.RecordingException is { } error)
+{
+    throw new InvalidOperationException("Microphone recording failed.", error);
+}
 
 async Task ShowTranscriptAsync()
 {
@@ -76,15 +84,7 @@ async Task ShowTranscriptAsync()
 
         Console.WriteLine(textToWrite);
     }
-};
-
-var showTranscriptTask = ShowTranscriptAsync();
-var firstReady = await Task.WhenAny(microphoneTask, showTranscriptTask);
-
-// We await the task that finish first in case we have some exception to throw
-await firstReady;
-
-await Task.WhenAll(microphoneTask, showTranscriptTask);
+}
 
 IRealtimeSpeechTranscriptorFactory GetRealTimeTranscriptorFactory(string type, ISpeechTranscriptorFactory speechTranscriptorFactory, IVadDetectorFactory vadDetectorFactory)
 {
@@ -132,7 +132,7 @@ ISpeechTranscriptorFactory GetWhisperTranscriptor()
 {
     // Replace with the path to the Whisper.net GGML model (Download from here): https://huggingface.co/sandrohanea/whisper.net/tree/main
     // Or execute `downloadModels.ps1` script in the root of this repository
-    var ggmlModelPath = "models/ggml-base.bin";
+    var ggmlModelPath = Path.Combine(AppContext.BaseDirectory, "models", "ggml-base.bin");
     return new WhisperSpeechTranscriptorFactory(ggmlModelPath);
 }
 
@@ -200,7 +200,7 @@ IVadDetectorFactory GetSileroVadDetector()
 {
     // Replace with the path to the Silero VAD ONNX model (Download from here): https://github.com/snakers4/silero-vad/blob/master/src/silero_vad/data/silero_vad.onnx
     // Or execute `downloadModels.ps1` script in the root of this repository
-    var sileroOnnxPath = "models/silero_vad.onnx";
+    var sileroOnnxPath = Path.Combine(AppContext.BaseDirectory, "models", "silero_vad.onnx");
     return new SileroVadDetectorFactory(new SileroVadOptions(sileroOnnxPath)
     {
         Threshold = 0.5f, // The threshold for Silero VAD. The default is 0.5f.

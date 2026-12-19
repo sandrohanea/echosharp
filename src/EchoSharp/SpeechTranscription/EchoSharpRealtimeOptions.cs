@@ -34,7 +34,7 @@ public class EchoSharpRealtimeOptions
     public bool ConcatenateSegmentsToPrompt { get; set; }
 
     /// <summary>
-    /// Represents the interval at which the transcriptor will process the audio stream.
+    /// Minimum amount of new audio between partial transcriptions. Final segments are processed as soon as detected.
     /// </summary>
     public TimeSpan ProcessingInterval { get; set; } = TimeSpan.FromMilliseconds(100);
 

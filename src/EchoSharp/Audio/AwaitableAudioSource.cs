@@ -1,7 +1,5 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
-using EchoSharp.Internals;
-
 namespace EchoSharp.Audio;
 
 /// <summary>
@@ -28,13 +26,26 @@ public class AwaitableAudioSource(bool storeSamples = true,
 #else
     protected readonly object syncRoot = new();
 #endif
-    private readonly AsyncAutoResetEvent samplesAvailableEvent = new();
-    private readonly TaskCompletionSource<bool> initializationTcs = new();
+    private TaskCompletionSource? sourceChanged;
+    private volatile bool isFlushed;
 
     /// <summary>
     /// Gets a value indicating whether the source is flushed.
     /// </summary>
-    public bool IsFlushed { get; private set; }
+    public bool IsFlushed => isFlushed;
+
+    public override void Initialize(AudioSourceHeader header)
+    {
+        lock (syncRoot)
+        {
+            if (IsFlushed)
+            {
+                throw new InvalidOperationException("Cannot initialize a flushed source.");
+            }
+            base.Initialize(header);
+            SignalChange();
+        }
+    }
 
     public override Task<Memory<byte>> GetFramesAsync(long startFrame, int maxFrames = int.MaxValue, CancellationToken cancellationToken = default)
     {
@@ -80,10 +91,7 @@ public class AwaitableAudioSource(bool storeSamples = true,
                 throw new InvalidOperationException("The source is flushed and cannot accept new frames.");
             }
             base.AddFrame(frame);
-            if (IsInitialized && !initializationTcs.Task.IsCompleted)
-            {
-                initializationTcs.SetResult(true);
-            }
+            SignalChange();
         }
     }
 
@@ -96,39 +104,46 @@ public class AwaitableAudioSource(bool storeSamples = true,
                 throw new InvalidOperationException("The source is flushed and cannot accept new frames.");
             }
             base.AddFrame(frame);
-            if (IsInitialized && !initializationTcs.Task.IsCompleted)
-            {
-                initializationTcs.SetResult(true);
-            }
+            SignalChange();
         }
     }
 
     /// <inheritdoc/>
-    public async Task WaitForNewSamplesAsync(long sampleCount, CancellationToken cancellationToken)
-    {
-        while (!IsFlushed && SampleVirtualCount <= sampleCount)
-        {
-            await samplesAvailableEvent.WaitAsync().WaitWithCancellationAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
+    public Task WaitForNewSamplesAsync(long sampleCount, CancellationToken cancellationToken)
+        => WaitUntilAsync(() => SampleVirtualCount > sampleCount, cancellationToken);
 
-    public async Task WaitForNewSamplesAsync(TimeSpan minimumDuration, CancellationToken cancellationToken)
-    {
-        while (!IsFlushed && Duration <= minimumDuration)
-        {
-            await samplesAvailableEvent.WaitAsync().WaitWithCancellationAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
+    /// <inheritdoc/>
+    public Task WaitForNewSamplesAsync(TimeSpan minimumDuration, CancellationToken cancellationToken)
+        => WaitUntilAsync(() => IsInitialized && Duration > minimumDuration, cancellationToken);
 
     /// <inheritdoc/>
     public async Task WaitForInitializationAsync(CancellationToken cancellationToken)
     {
-        if (IsInitialized)
+        await WaitUntilAsync(() => IsInitialized, cancellationToken).ConfigureAwait(false);
+        if (!IsInitialized)
         {
-            return;
+            throw new EndOfStreamException("The audio source was flushed before initialization.");
         }
+    }
 
-        await initializationTcs.Task.WaitWithCancellationAsync(cancellationToken).ConfigureAwait(false);
+    private async Task WaitUntilAsync(Func<bool> ready, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Task change;
+            lock (syncRoot)
+            {
+                // Register under the same lock as the check so a write or flush cannot be missed.
+                if (IsFlushed || ready())
+                {
+                    return;
+                }
+                sourceChanged ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                change = sourceChanged.Task;
+            }
+            await change.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc/>
@@ -136,8 +151,8 @@ public class AwaitableAudioSource(bool storeSamples = true,
     {
         lock (syncRoot)
         {
-            IsFlushed = true;
-            samplesAvailableEvent.Set();
+            isFlushed = true;
+            SignalChange();
         }
     }
 
@@ -146,6 +161,15 @@ public class AwaitableAudioSource(bool storeSamples = true,
     /// </summary>
     public void NotifyNewSamples()
     {
-        samplesAvailableEvent.Set();
+        lock (syncRoot)
+        {
+            SignalChange();
+        }
+    }
+
+    private void SignalChange()
+    {
+        sourceChanged?.TrySetResult();
+        sourceChanged = null;
     }
 }

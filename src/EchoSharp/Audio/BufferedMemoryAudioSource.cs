@@ -256,14 +256,25 @@ public class BufferedMemoryAudioSource : IAudioSource, IMemoryBackedAudioSource
         return ByteFrames.AsMemory(startByte, lengthBytes);
     }
 
+    private Memory<T> GetNextFrame<T>(ref T[] buffer, int frameSize)
+    {
+        var offset = FramesCount * frameSize;
+        var required = offset + frameSize;
+        if (required > buffer.Length)
+        {
+            if (required > Array.MaxLength)
+            {
+                throw new InvalidOperationException("Audio buffer capacity exceeded. Discard processed frames before adding more audio.");
+            }
+            var capacity = Math.Min(Array.MaxLength, Math.Max(required, 2L * buffer.Length));
+            Array.Resize(ref buffer, (int)capacity);
+        }
+        return buffer.AsMemory((int)offset, frameSize);
+    }
+
     private void AddFrameToFrames(ReadOnlyMemory<byte> frame)
     {
-        if (ByteFrames!.Length <= FramesCount * FrameSize)
-        {
-            Array.Resize(ref ByteFrames, ByteFrames.Length * 2);
-        }
-        var startByte = (int)(FramesCount * FrameSize);
-        var destinationMemory = ByteFrames.AsMemory(startByte);
+        var destinationMemory = GetNextFrame(ref ByteFrames!, FrameSize);
         if (aggregationStrategy != null)
         {
             aggregationStrategy.Aggregate(frame, destinationMemory, BitsPerSample);
@@ -276,11 +287,7 @@ public class BufferedMemoryAudioSource : IAudioSource, IMemoryBackedAudioSource
 
     private void AddFrameToSamples(ReadOnlyMemory<byte> frame)
     {
-        if (FloatFrames!.Length <= FramesCount * ChannelCount)
-        {
-            Array.Resize(ref FloatFrames, FloatFrames.Length * 2);
-        }
-        var destinationMemory = FloatFrames.AsMemory((int)(FramesCount * ChannelCount));
+        var destinationMemory = GetNextFrame(ref FloatFrames!, ChannelCount);
 
         if (aggregationStrategy != null)
         {
@@ -288,35 +295,26 @@ public class BufferedMemoryAudioSource : IAudioSource, IMemoryBackedAudioSource
         }
         else
         {
-            SampleSerializer.Deserialize(frame, FloatFrames.AsMemory((int)(FramesCount * ChannelCount)), BitsPerSample);
+            SampleSerializer.Deserialize(frame, destinationMemory, BitsPerSample);
         }
     }
 
     private void AddFrameToFrames(ReadOnlyMemory<float> frame)
     {
-        if (ByteFrames!.Length <= FramesCount * FrameSize)
-        {
-            Array.Resize(ref ByteFrames, ByteFrames.Length * 2);
-        }
-        var startByte = (int)(FramesCount * FrameSize);
-        var destinationMemory = ByteFrames.AsMemory(startByte);
+        var destinationMemory = GetNextFrame(ref ByteFrames!, FrameSize);
         if (aggregationStrategy != null)
         {
             aggregationStrategy.Aggregate(frame, destinationMemory, BitsPerSample);
         }
         else
         {
-            SampleSerializer.Serialize(frame, ByteFrames.AsMemory(startByte), BitsPerSample);
+            SampleSerializer.Serialize(frame, destinationMemory, BitsPerSample);
         }
     }
 
     private void AddFrameToSamples(ReadOnlyMemory<float> frame)
     {
-        if (FloatFrames!.Length <= FramesCount * ChannelCount)
-        {
-            Array.Resize(ref FloatFrames, FloatFrames.Length * 2);
-        }
-        var destinationMemory = FloatFrames.AsMemory((int)(FramesCount * ChannelCount));
+        var destinationMemory = GetNextFrame(ref FloatFrames!, ChannelCount);
         if (aggregationStrategy != null)
         {
             aggregationStrategy.Aggregate(frame, destinationMemory);
