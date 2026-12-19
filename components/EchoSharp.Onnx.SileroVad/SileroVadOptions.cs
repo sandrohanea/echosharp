@@ -1,8 +1,17 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
+using Microsoft.ML.OnnxRuntime;
+
 namespace EchoSharp.Onnx.SileroVad;
+
 public class SileroVadOptions
 {
+    /// <summary>
+    /// Configures each new ONNX Runtime session before loading the model.
+    /// EchoSharp owns and disposes the options. Do not retain or dispose them.
+    /// </summary>
+    public Action<SessionOptions>? ConfigureSessionOptions { get; set; }
+
     public SileroVadOptions(string modelPath)
     {
         ModelPath = modelPath;

@@ -8,7 +8,7 @@ using EchoSharp.SpeechTranscription;
 
 namespace EchoSharp.Onnx.Whisper;
 
-internal class WhisperOnnxSpeechTranscriptor : ISpeechTranscriptor
+internal class WhisperOnnxSpeechTranscriptor(InferenceSession inferenceSession, SpeechTranscriptorOptions options) : ISpeechTranscriptor
 {
     private static readonly Dictionary<string, int> langToId = new()
             {
@@ -122,27 +122,6 @@ internal class WhisperOnnxSpeechTranscriptor : ISpeechTranscriptor
     private static readonly int[] NumReturnSequencesMemoryCache = [1];
     private static readonly float[] LengthPenaltyMemoryCache = [1.0f];
     private static readonly float[] RepetitionPenaltyMemoryCache = [1.0f];
-
-    private readonly InferenceSession inferenceSession;
-    private readonly SpeechTranscriptorOptions options;
-
-    public WhisperOnnxSpeechTranscriptor(string modelPath, SpeechTranscriptorOptions options)
-    {
-        var sessionOptions = new SessionOptions();
-        sessionOptions.RegisterOrtExtensions();
-        sessionOptions.AppendExecutionProvider_CPU();
-        inferenceSession = new InferenceSession(modelPath, sessionOptions);
-        this.options = options;
-    }
-
-    public WhisperOnnxSpeechTranscriptor(byte[] modelBytes,  SpeechTranscriptorOptions options)
-    {
-        var sessionOptions = new SessionOptions();
-        sessionOptions.RegisterOrtExtensions();
-        sessionOptions.AppendExecutionProvider_CPU();
-        inferenceSession = new InferenceSession(modelBytes, sessionOptions);
-        this.options = options;
-    }
 
     public void Dispose()
     {

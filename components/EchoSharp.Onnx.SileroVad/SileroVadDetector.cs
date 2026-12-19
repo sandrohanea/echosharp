@@ -1,9 +1,7 @@
 // Licensed under the MIT license: https://opensource.org/licenses/MIT
 
-using System.Buffers;
 using System.Runtime.CompilerServices;
 using EchoSharp.Audio;
-using EchoSharp.Config;
 using EchoSharp.VoiceActivityDetection;
 
 namespace EchoSharp.Onnx.SileroVad;
@@ -18,9 +16,7 @@ internal sealed class SileroVadDetector : IVadDetector
 
     public SileroVadDetector(VadDetectorOptions vadDetectorOptions, SileroVadOptions sileroVadOptions)
     {
-        model = sileroVadOptions.ModelPath != null
-            ? new(sileroVadOptions.ModelPath)
-            : new(sileroVadOptions.ModelBytes);
+        model = new SileroVadOnnxModel(sileroVadOptions);
 
         threshold = sileroVadOptions.Threshold;
         negThreshold = threshold - sileroVadOptions.ThresholdGap;
@@ -32,99 +28,67 @@ internal sealed class SileroVadDetector : IVadDetector
     {
         ValidateSource(source);
 
-        foreach (var segment in DetectSegments(await source.GetSamplesAsync(0, cancellationToken: cancellationToken)))
+        cancellationToken.ThrowIfCancellationRequested();
+        var samples = await source.GetSamplesAsync(0, cancellationToken: cancellationToken);
+        foreach (var segment in DetectSegments(samples, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             yield return segment;
         }
     }
 
-    private IEnumerable<VadSegment> DetectSegments(Memory<float> samples)
+    private IEnumerable<VadSegment> DetectSegments(Memory<float> samples, CancellationToken cancellationToken)
     {
-        var state = model.CreateInferenceState();
         int? startingIndex = null;
         int? startingSilenceIndex = null;
 
-        for (var i = 0; i < samples.Length - SileroConstants.BatchSize; i += SileroConstants.BatchSize)
+        foreach (var (i, prob) in model.GetProbabilities(samples, cancellationToken))
         {
-            Memory<float> slice;
-            float[]? rentedMemory = null;
-            try
+            if (!startingIndex.HasValue)
             {
-                if (i == 0)
-                {
-                    // the first batch will have the empty context (which we need to copy at the beggining of the slice)
-                    rentedMemory = ArrayPool<float>.Shared.Rent(SileroConstants.ContextSize + SileroConstants.BatchSize);
-                    Array.Clear(rentedMemory, 0, SileroConstants.ContextSize);
-                    samples.Span.Slice(0, SileroConstants.BatchSize).CopyTo(rentedMemory.AsSpan(SileroConstants.ContextSize));
-                    slice = rentedMemory.AsMemory(0, SileroConstants.BatchSize + SileroConstants.ContextSize);
-                }
-                else
-                {
-                    slice = samples.Slice(i - SileroConstants.ContextSize, SileroConstants.BatchSize + SileroConstants.ContextSize);
-                }
-
-                var prob = model.Call(slice, state);
-                if (!startingIndex.HasValue)
-                {
-                    if (prob > threshold)
-                    {
-                        startingIndex = i;
-                    }
-                    continue;
-                }
-
-                // We are in speech
                 if (prob > threshold)
                 {
-                    startingSilenceIndex = null;
-                    continue;
+                    startingIndex = i;
                 }
-
-                if (prob > negThreshold)
-                {
-                    // We are still in speech and the current batch is between the threshold and the negative threshold
-                    // We continue to the next batch
-                    continue;
-                }
-
-                if (startingSilenceIndex == null)
-                {
-                    startingSilenceIndex = i;
-                    continue;
-                }
-
-                if (startingSilenceIndex == null)
-                {
-                    // We are still in speech and the current batch is between the threshold and the negative threshold
-                    // We continue to the next batch
-                    continue;
-                }
-
-                var silenceLength = i - startingSilenceIndex.Value;
-
-                if (silenceLength > minSilenceSamples)
-                {
-                    // We have silence after speech exceeding the minimum silence duration
-                    var length = i - startingIndex.Value;
-                    if (length >= minSpeechSamples)
-                    {
-                        yield return new VadSegment
-                        {
-                            StartTime = TimeSpan.FromMilliseconds(startingIndex.Value * 1000d / SileroConstants.SampleRate),
-                            Duration = TimeSpan.FromMilliseconds(length * 1000d / SileroConstants.SampleRate)
-                        };
-                    }
-                    startingIndex = null;
-                    startingSilenceIndex = null;
-                }
+                continue;
             }
-            finally
+
+            // We are in speech
+            if (prob > threshold)
             {
-                if (rentedMemory != null)
+                startingSilenceIndex = null;
+                continue;
+            }
+
+            if (prob > negThreshold)
+            {
+                // We are still in speech and the current batch is between the threshold and the negative threshold
+                // We continue to the next batch
+                continue;
+            }
+
+            if (startingSilenceIndex == null)
+            {
+                startingSilenceIndex = i;
+                continue;
+            }
+
+            var silenceLength = i - startingSilenceIndex.Value;
+
+            if (silenceLength > minSilenceSamples)
+            {
+                // We have silence after speech exceeding the minimum silence duration
+                var length = i - startingIndex.Value;
+                if (length >= minSpeechSamples)
                 {
-                    ArrayPool<float>.Shared.Return(rentedMemory, ArrayPoolConfig.ClearOnReturn);
+                    yield return new VadSegment
+                    {
+                        StartTime = TimeSpan.FromMilliseconds(startingIndex.Value * 1000d / SileroConstants.SampleRate),
+                        Duration = TimeSpan.FromMilliseconds(length * 1000d / SileroConstants.SampleRate)
+                    };
                 }
+                startingIndex = null;
+                startingSilenceIndex = null;
             }
         }
 
