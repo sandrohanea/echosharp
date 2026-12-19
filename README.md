@@ -77,7 +77,7 @@ await reader;
 
 For a microphone or loopback source, resample and mix the capture to mono before calling `WriteData`. The header describes the incoming bytes and does not convert them. For a PCM WAV stream, omit `Initialize` and include the WAV header in the first bytes. Call `Flush` once when capture stops and await the reader to drain the final audio.
 
-`MinTranscriptDuration` sets the minimum segment length. `ProcessingInterval` controls how long the transcriptor waits for more audio when caught up. Partial results can change, so keep only `RealtimeSegmentRecognized` events in a permanent transcript. With `ConcatenateSegmentsToPrompt = false`, Whisper receives the same initial prompt for each segment.
+Use `ProcessingInterval` to tune the cadence of partial recognition. `MinTranscriptDuration` sets the minimum segment length. Partial results can change, so keep only `RealtimeSegmentRecognized` events in a permanent transcript. With `ConcatenateSegmentsToPrompt = false`, Whisper receives the same initial prompt for each segment.
 
 ## First-Party components
 
